@@ -26,13 +26,17 @@ The folder must contain `runtime\python.exe`, `model\model.safetensors` and `mat
 
 ## Use the tool
 
-Open an image in Create and click Smart Select. Wait for the local model to load. Click a subject with Keep selected. Add Keep and Remove clicks to refine the same image. Switch masks to compare up to three options and turn on Preview cutout to see transparency. Apply changes only after reviewing the selection. Cancel at any time. Apply creates one undo snapshot and retains the original RGB, existing transparency and click point. Manual tools still work when the AI pack is absent.
+Open an image in Create and click Smart Select. Wait for the local model to load. Click a subject with Keep selected. Add Keep and Remove clicks to refine the same image. Switch masks to compare up to three options and turn on Preview cutout to see transparency. Apply changes only after reviewing the selection. Cancel at any time. Apply creates one undo snapshot and preserves existing transparency and the click point. Original RGB is retained unless optional halo correction is enabled. Manual tools still work when the AI pack is absent.
 
-### Refine edges (Beta 2)
+### Refine edges (Beta 3)
 
 After selecting a subject, choose Narrow, Normal or Wide and click **Refine edges**. ViTMatte estimates partial alpha inside the uncertainty band around the selected SAM mask, not a generic blur. Wider bands permit more correction at the cost of potentially changing more of the boundary. Toggle **Show refined edges** to compare raw and refined selections. The original mask remains available. Adding a new Keep/Remove point clears previous refined results; refining a different candidate works independently. A failed refinement retains your original mask.
 
-The model runs on a crop limited to 1024 pixels on the longest edge to bound CPU and RAM usage; original image dimensions and pixels are retained, but large photographs can lose fine matting detail. The model cannot recover omitted strands far outside the chosen mask or reliably separate every translucent object. Foreground color decontamination, higher-resolution tiled refinement, real-photo benchmarking and GPU optimization are future work. CPU first-click latency and peak memory are not yet measured on physical Windows hardware. See the roadmap for the benchmark and release gates.
+Choose **Native** (default) to process original pixels in overlapping tiles up to 896 pixels per side, blending predictions only in uncertain edge regions. This preserves native output resolution and avoids downsampling, but can be considerably slower on large images; CPU inference and overlap accumulators use additional memory. The editor's 20 megapixel limit remains. **Fast** retains Beta 2's resized-crop mode (maximum 1024 pixels on its longest edge). Tiles with no confident foreground seed retain their original selection where no other tile has a prediction.
+
+Enable **Reduce background color halos** to compare a locally estimated background-color correction. It estimates nearby background from confidently excluded opaque pixels and only modifies RGB of newly partially selected pixels that were originally opaque. Existing alpha, fully selected original color and dimensions are preserved. Correction is optional and disabled by default; uneven backgrounds, very low opacity, and complex materials can produce inaccurate colors. Toggle it off to retain original RGB. No source pixels change until Apply; Undo restores the original.
+
+The model cannot recover omitted strands far outside the chosen mask or reliably separate every translucent object. Real-photo benchmarking, GPU optimization and better foreground color estimation remain future work. CPU first-click latency and peak memory are not yet measured on physical Windows hardware. See the roadmap for the benchmark and release gates.
 
 Temporary image and masks are private local files in the OS temporary directory, removed when the worker closes normally. A sudden process or machine termination may leave temporary files.
 

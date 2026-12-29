@@ -1,8 +1,9 @@
+import importlib.util
 import tempfile
 import unittest
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageChops
-from pointdrop.smart_worker import edge_trimap, refine_edges
+from pointdrop.smart_worker import edge_trimap, refine_edges, native_refine, remove_halos
 from pointdrop.smart import matting_available, apply_mask
 
 
@@ -60,3 +61,48 @@ class MattingTests(unittest.TestCase):
             for name in ("model.safetensors", "preprocessor_config.json", "config.json"):
                 (matte/name).touch()
             self.assertTrue(matting_available(sam))
+
+
+@unittest.skipUnless(importlib.util.find_spec("numpy"), "NumPy is included in the offline AI pack")
+class NativeMattingTests(unittest.TestCase):
+    def test_native_tiles_overlap_without_resizing(self):
+        image = Image.new("RGB",(1500,240))
+        mask = Image.new("L",image.size)
+        ImageDraw.Draw(mask).rectangle((35,60,1460,180),fill=255)
+        seen = []
+        def infer(rgb, trimap):
+            seen.append(rgb.size)
+            self.assertEqual(rgb.size,trimap.size)
+            self.assertLessEqual(max(rgb.size),896)
+            return Image.new("L",rgb.size,60 if len(seen)==1 else 180)
+        alpha = native_refine(image,mask,12,infer)
+        self.assertGreaterEqual(len(seen),3)
+        self.assertEqual(alpha.size,mask.size)
+        self.assertEqual(alpha.getpixel((700,120)),255)
+        self.assertEqual(alpha.getpixel((700,10)),0)
+        values = [alpha.getpixel((x,60)) for x in range(500,660)]
+        self.assertTrue(any(60 < v < 180 for v in values))
+        self.assertLessEqual(max(abs(a-b) for a,b in zip(values,values[1:])),4)
+
+    def test_halo_removal_preserves_opaque_and_original_alpha(self):
+        # Known compositing equation: red subject against blue background, 50% coverage.
+        source = Image.new("RGBA",(64,64),(0,0,200,255))
+        mask = Image.new("L",source.size)
+        ImageDraw.Draw(source).rectangle((20,0,63,63),fill=(200,0,0,255))
+        ImageDraw.Draw(mask).rectangle((20,0,63,63),fill=255)
+        ImageDraw.Draw(source).line((19,0,19,63),fill=(100,0,100,255))
+        ImageDraw.Draw(mask).line((19,0,19,63),fill=128)
+        source.putpixel((19,32),(80,40,120,128))
+        out = remove_halos(source,mask)
+        self.assertEqual(out.size,source.size)
+        self.assertEqual(out.getchannel("A").tobytes(),source.getchannel("A").tobytes())
+        self.assertEqual(out.getpixel((30,30)),source.getpixel((30,30)))
+        self.assertEqual(out.getpixel((19,32)),source.getpixel((19,32)))
+        self.assertGreater(out.getpixel((19,20))[0],185)
+        self.assertLess(out.getpixel((19,20))[2],15)
+        self.assertEqual(source.getpixel((19,20)),(100,0,100,255))
+
+    def test_no_background_estimate_is_safe(self):
+        source=Image.new("RGBA",(30,30),(50,90,120,255))
+        alpha=Image.new("L",source.size,128)
+        self.assertEqual(remove_halos(source,alpha).tobytes(),source.tobytes())

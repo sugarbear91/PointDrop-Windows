@@ -32,6 +32,8 @@ $env:HF_HUB_OFFLINE = '1'
 $env:TRANSFORMERS_OFFLINE = '1'
 & "$runtime\python.exe" -I tests\smart_model_smoke.py "$root\model"
 if ($LASTEXITCODE) { throw 'Offline model smoke test failed' }
+& "$runtime\python.exe" -I -c "import sys, unittest; sys.path.insert(0,'.'); r=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.discover('tests',pattern='test_matting.py')); sys.exit(not r.wasSuccessful())"
+if ($LASTEXITCODE) { throw 'Native matting regression tests failed' }
 $manifest = Get-ChildItem $root -Recurse -File | Sort-Object FullName | ForEach-Object {
     $relative = $_.FullName.Substring($root.Length + 1).Replace('\', '/')
     "$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLower())  $relative"

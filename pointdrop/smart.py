@@ -102,15 +102,22 @@ class LocalSession:
                 masks.append(im.convert("L"))
         return masks
 
-    def refine(self, index, width):
-        self.process.stdin.write(json.dumps({"refine": index, "width": width}) + "\n")
+    def refine(self, index, width, quality="fast"):
+        self.process.stdin.write(json.dumps({"refine": index, "width": width, "quality": quality}) + "\n")
         self.process.stdin.flush()
-        if self._response().get("refined") is not True:
+        reply = self._response()
+        if reply.get("refined") is not True:
             raise ValueError("Invalid edge refinement response.")
         with Image.open(self.directory / "refined.png") as im:
             if im.mode != "L":
                 raise ValueError("Invalid edge refinement mask.")
-            return im.copy()
+            mask = im.copy()
+        corrected = None
+        if reply.get("corrected") is True:
+            with Image.open(self.directory / "corrected.png") as im:
+                if im.mode == "RGBA" and im.size == mask.size:
+                    corrected = im.copy()
+        return mask, corrected
 
     def stop(self):
         process = self.process

@@ -68,6 +68,140 @@ def refine_edges(image, mask, width, infer):
     return result
 
 
+def native_refine(image, mask, width, infer):
+    """Native pixels in overlapping tiles; only the uncertain edge band changes."""
+    import numpy as np
+    from PIL import Image
+    if mask.size != image.size or mask.mode != "L" or width not in (4, 12, 24):
+        raise ValueError("Invalid edge refinement selection.")
+    bbox = mask.getbbox()
+    if not bbox:
+        raise ValueError("Choose a nonempty selection first.")
+    # Bound accumulation and model memory independently of input dimensions.
+    if image.width * image.height > 20_000_000:
+        raise ValueError("Image exceeds the 20 megapixel editing limit.")
+    span = max(bbox[2]-bbox[0], bbox[3]-bbox[1])
+    radius = min(48, max(1, round(width * span / 1024)))
+    pad = 128
+    box = (max(0,bbox[0]-pad), max(0,bbox[1]-pad),
+           min(image.width,bbox[2]+pad), min(image.height,bbox[3]+pad))
+    original = mask.crop(box)
+    # A full-crop accumulator keeps blending deterministic; inference stays tile-sized.
+    w, h = original.size
+    total = np.zeros((h,w), dtype=np.float32)
+    weights = np.zeros_like(total)
+    tile, stride, context = 640, 512, 128
+
+    def axis_starts(length):
+        return list(range(0, max(1, length-(tile-stride)), stride))
+
+    def ramp(length, start, end, whole):
+        r = np.ones(length, dtype=np.float32)
+        overlap = min(tile-stride, length)
+        if start > 0:
+            r[:overlap] *= np.linspace(1/(overlap+1), 1, overlap, dtype=np.float32)
+        if end < whole:
+            r[-overlap:] *= np.linspace(1, 1/(overlap+1), overlap, dtype=np.float32)
+        return r
+
+    def morphology(binary, dilate):
+        # Separable rolling sums for square binary dilation/erosion. Padding
+        # replicates actual image boundaries, not arbitrary out-of-image pixels.
+        a = np.asarray(binary, dtype=np.uint8) >= 128
+        k = radius * 2 + 1
+        for axis in (1, 0):
+            pads = [(0,0),(0,0)]
+            pads[axis] = (radius,radius)
+            v = np.pad(a, pads, mode="edge")
+            initial = [(0,0),(0,0)]
+            initial[axis] = (1,0)
+            summed = np.pad(v, initial).cumsum(axis=axis, dtype=np.int32)
+            upper, lower = [slice(None)]*2, [slice(None)]*2
+            upper[axis], lower[axis] = slice(k,None), slice(None,-k)
+            count = summed[tuple(upper)] - summed[tuple(lower)]
+            a = count > 0 if dilate else count == k
+        return a
+
+    for y in axis_starts(h):
+        for x in axis_starts(w):
+            x1,y1 = min(x+tile,w),min(y+tile,h)
+            ex,ey = max(0,x-context),max(0,y-context)
+            ex1,ey1 = min(w,x1+context),min(h,y1+context)
+            local = original.crop((ex,ey,ex1,ey1))
+            if local.getextrema()[0] == local.getextrema()[1]:
+                continue
+            fg = morphology(local, False)
+            expanded = morphology(local, True)
+            tri = np.where(fg, 255, np.where(expanded,128,0)).astype(np.uint8)
+            sy,sx = slice(y-ey,y1-ey),slice(x-ex,x1-ex)
+            unknown = tri[sy,sx] == 128
+            if not unknown.any() or not fg.any():
+                continue
+            rgb = image.crop((box[0]+ex,box[1]+ey,box[0]+ex1,box[1]+ey1)).convert("RGB")
+            alpha = infer(rgb, Image.fromarray(tri))
+            if alpha.mode != "L" or alpha.size != rgb.size:
+                raise ValueError("Matting model returned an invalid tile.")
+            weight = ramp(y1-y,y,y1,h)[:,None] * ramp(x1-x,x,x1,w)[None,:] * unknown
+            total[y:y1,x:x1] += np.asarray(alpha,dtype=np.float32)[sy,sx] * weight
+            weights[y:y1,x:x1] += weight
+    if not weights.any():
+        raise ValueError("No suitable native edge region. Try Fast or a narrower edge width.")
+    result = np.array(original)
+    # Calculate in place where any tile provided a prediction.
+    valid = weights > 0
+    np.divide(total,weights,out=total,where=valid)
+    result[valid] = np.rint(total[valid]).clip(0,255).astype(np.uint8)
+    out = mask.copy()
+    out.paste(Image.fromarray(result),box[:2])
+    return out
+
+
+def remove_halos(source, mask):
+    """Estimate nearby original background and unmix partially covered pixels.
+    Leave source alpha, fully opaque foreground, and existing transparent RGB alone.
+    """
+    import numpy as np
+    from PIL import Image, ImageFilter
+    if source.size != mask.size or mask.mode != "L":
+        raise ValueError("Invalid color correction mask.")
+    source = source.convert("RGBA")
+    corrected = source.copy()
+    # Local neighborhood estimates use only confident, originally opaque background.
+    # Work in small overlapping windows to bound RAM and avoid per-tile discontinuities.
+    block, halo = 512, 24
+    for y in range(0,source.height,block):
+        for x in range(0,source.width,block):
+            x1,y1 = min(x+block,source.width),min(y+block,source.height)
+            core = mask.crop((x,y,x1,y1))
+            if not any(core.histogram()[1:255]):
+                continue
+            ex,ey = max(0,x-halo),max(0,y-halo)
+            ex1,ey1 = min(source.width,x1+halo),min(source.height,y1+halo)
+            region = source.crop((ex,ey,ex1,ey1))
+            rgba = np.asarray(region)
+            a = np.asarray(mask.crop((ex,ey,ex1,ey1)))
+            known = (a == 0) & (rgba[:,:,3] == 255)
+            def blur(v):
+                return np.asarray(Image.fromarray(v.astype(np.uint8)).filter(ImageFilter.BoxBlur(halo)),
+                                  dtype=np.float32)
+            confidence = blur(known*255) / 255.0
+            sl = (slice(y-ey,y1-ey),slice(x-ex,x1-ex))
+            c = rgba[sl].copy()
+            alpha = a[sl].astype(np.float32)/255
+            conf = confidence[sl]
+            valid = (alpha > 0.02) & (alpha < 0.998) & (c[:,:,3] == 255) & (conf >= 0.05)
+            # Stabilize very low coverage or weak background estimates. No hard color overwrite.
+            mix = np.clip(alpha/0.18,0,1)*np.clip(conf/0.2,0,1)
+            for channel in range(3):
+                bg = blur(rgba[:,:,channel]*known)[sl] / np.maximum(conf,0.001)
+                original = c[:,:,channel].astype(np.float32)
+                estimate = (original-(1-alpha)*bg)/np.maximum(alpha,0.06)
+                value = np.rint(original + mix*(np.clip(estimate,0,255)-original)).clip(0,255)
+                c[:,:,channel] = np.where(valid,value,original).astype(np.uint8)
+            corrected.paste(Image.fromarray(c),(x,y))
+    return corrected
+
+
 def serve(model_dir, work):
     # Keep third-party diagnostics off the JSON protocol.
     out = sys.stdout
@@ -95,7 +229,8 @@ def serve(model_dir, work):
             str(model_dir), local_files_only=True, trust_remote_code=False
         )
         with Image.open(work / "image.png") as original:
-            image = original.convert("RGB")
+            source = original.convert("RGBA")
+            image = source.convert("RGB")
         emit(out, ready=True)
         embeddings = None
         original_sizes = None
@@ -132,9 +267,20 @@ def serve(model_dir, work):
                     if type(index) is not int or not 0 <= index < last_count or type(width) is not int:
                         raise ValueError("Choose a valid mask to refine.")
                     with Image.open(work / f"mask-{index}.png") as raw:
-                        result = refine_edges(image, raw, width, infer_alpha)
+                        quality = request.get("quality","fast")
+                        if quality not in ("fast","native"):
+                            raise ValueError("Invalid refinement quality.")
+                        refine = native_refine if quality == "native" else refine_edges
+                        result = refine(image, raw, width, infer_alpha)
                     result.save(work / "refined.png")
-                    emit(out, refined=True)
+                    # Color correction is optional at apply time; failure must not discard alpha.
+                    corrected = False
+                    try:
+                        remove_halos(source, result).save(work / "corrected.png")
+                        corrected = True
+                    except Exception:
+                        pass
+                    emit(out, refined=True, corrected=corrected)
                     continue
                 last_count = 0
                 points = request["points"]

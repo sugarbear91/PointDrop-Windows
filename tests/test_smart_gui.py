@@ -21,10 +21,12 @@ class SmartGuiTests(unittest.TestCase):
                 im = Image.new("L", self.size)
                 ImageDraw.Draw(im).rectangle((0,0,9,19), fill=255)
                 return [im]
-            def refine(self, index, width):
+            def refine(self, index, width, quality):
                 im = self.predict([])[0]
                 ImageDraw.Draw(im).line((9,0,9,19), fill=127)
-                return im
+                corrected = Image.new("RGBA", self.size, "red")
+                corrected.putpixel((9,10),(180,0,0,255))
+                return im, corrected
             def stop(self):
                 pass
             def close(self):
@@ -64,8 +66,14 @@ class SmartGuiTests(unittest.TestCase):
             dlg.show_refined.set(False)
             self.assertEqual(dlg.current_mask().getpixel((9,10)),255)
             dlg.show_refined.set(True)
+            dlg.halo.set(True)
+            self.assertEqual(dlg.current_source().getpixel((9,10)),(180,0,0,255))
+            dlg.show_refined.set(False)
+            self.assertIs(dlg.current_source(),dlg.source)
+            dlg.show_refined.set(True)
             self.assertIs(editor.image,source)
             dlg.confirm()
+            self.assertEqual(editor.image.getpixel((9,10))[:3],(180,0,0))
             self.assertEqual(len(commits),1)
             self.assertEqual(editor.image.getpixel((9,10))[3],127)
             self.assertEqual(editor.image.getpixel((4,4))[3],255)

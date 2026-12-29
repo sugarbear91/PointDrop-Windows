@@ -29,6 +29,9 @@ class SmartDialog:
         self.points = []
         self.masks = []
         self.refined = {}
+        self.corrected = {}
+        self.halo = tk.BooleanVar(value=False)
+        self.quality = tk.StringVar(value="Native")
         self.matting = matting_available(model)
         self.show_refined = tk.BooleanVar(value=True)
         self.edge_width = tk.StringVar(value="Normal")
@@ -57,10 +60,19 @@ class SmartDialog:
         self.refine_button = ttk.Button(edges, text="Refine edges", command=self.refine)
         self.refine_button.pack(side="left")
         self.refined_toggle = ttk.Checkbutton(edges, text="Show refined edges",
-                                             variable=self.show_refined, command=self.draw)
+                                             variable=self.show_refined, command=self.toggle_refined)
         self.refined_toggle.pack(side="left", padx=5)
         if not self.matting:
             ttk.Label(edges, text="Requires updated offline AI pack").pack(side="left")
+        quality_row = ttk.Frame(self.window, padding=(8, 0, 8, 8))
+        quality_row.pack(fill="x")
+        ttk.Label(quality_row, text="Quality:").pack(side="left")
+        self.quality_menu = ttk.Combobox(quality_row, textvariable=self.quality,
+                                        values=("Native", "Fast"), width=9, state="readonly")
+        self.quality_menu.pack(side="left", padx=5)
+        self.halo_toggle = ttk.Checkbutton(quality_row, text="Reduce background color halos",
+                                          variable=self.halo, command=self.draw)
+        self.halo_toggle.pack(side="left", padx=5)
         self.canvas = tk.Canvas(self.window, bg="#26323d", highlightthickness=0)
         self.canvas.pack(fill="both", expand=True, padx=8)
         self.canvas.bind("<Configure>", lambda _: self.draw())
@@ -109,6 +121,17 @@ class SmartDialog:
         self.refine_button.state(["!disabled"] if self.matting and self.masks and not self.busy else ["disabled"])
         self.refined_toggle.state(["!disabled"] if self.index in self.refined and not self.busy else ["disabled"])
         self.width_menu.configure(state="readonly" if self.matting and not self.busy else "disabled")
+        self.quality_menu.configure(state="readonly" if self.matting and not self.busy else "disabled")
+        self.halo_toggle.state(["!disabled"] if self.show_refined.get() and self.index in self.corrected and not self.busy else ["disabled"])
+
+    def toggle_refined(self):
+        self.controls()
+        self.draw()
+
+    def current_source(self):
+        if self.show_refined.get() and self.halo.get() and self.index in self.corrected:
+            return self.corrected[self.index]
+        return self.source
 
     def current_mask(self):
         if self.show_refined.get() and self.index in self.refined:
@@ -121,7 +144,7 @@ class SmartDialog:
         widths = dict(zip(("Narrow", "Normal", "Wide"), EDGE_WIDTHS))
         self.busy = True
         self.status.set("Refining fine edges locally… This may take a while.")
-        self.commands.put_nowait(("refine", (self.index, widths[self.edge_width.get()])))
+        self.commands.put_nowait(("refine", (self.index, widths[self.edge_width.get()], self.quality.get().lower())))
         self.controls()
 
     def draw(self):
@@ -138,7 +161,7 @@ class SmartDialog:
             mask = self.current_mask()
             if self.preview.get():
                 try:
-                    picture = apply_mask(picture, mask)
+                    picture = apply_mask(self.current_source(), mask)
                 except ValueError:
                     pass
             else:
@@ -168,6 +191,7 @@ class SmartDialog:
                             int((event.y-y)*self.source.height/h), int(self.add.get())])
         self.masks = []
         self.refined.clear()
+        self.corrected.clear()
         self.busy = True
         self.status.set("Selecting locally…")
         self.commands.put_nowait(("select", [p[:] for p in self.points]))
@@ -187,9 +211,12 @@ class SmartDialog:
                 self.index = 0
                 self.status.set("Review the mask or try another. Apply when ready.")
             elif kind == "refined":
-                index, alpha = value
+                index, (alpha, corrected) = value
                 if alpha.size == self.source.size and alpha.mode == "L" and alpha.getbbox():
                     self.refined[index] = alpha
+                    self.corrected.pop(index, None)
+                    if corrected is not None and corrected.size == self.source.size and corrected.mode == "RGBA" and corrected.getchannel("A").tobytes() == self.source.convert("RGBA").getchannel("A").tobytes():
+                        self.corrected[index] = corrected
                     self.show_refined.set(True)
                     self.preview.set(True)
                     self.status.set("Refined edges ready. Toggle Show refined edges to compare.")
@@ -212,6 +239,7 @@ class SmartDialog:
         self.points.clear()
         self.masks = []
         self.refined.clear()
+        self.corrected.clear()
         self.index = 0
         self.controls()
         self.draw()
@@ -229,7 +257,7 @@ class SmartDialog:
             self.close()
             return
         try:
-            result = apply_mask(self.source, self.current_mask())
+            result = apply_mask(self.current_source(), self.current_mask())
         except ValueError as exc:
             messagebox.showerror("Smart Select", str(exc), parent=self.window)
             return
