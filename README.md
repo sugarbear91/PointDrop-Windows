@@ -15,6 +15,8 @@ One installer includes the Python runtime, Tcl/Tk, Pillow, drag and drop and the
 
 This is an unsigned beta for Intel and AMD x64 PCs. Windows may warn about an unknown publisher. Verify the source and [download checksum](docs/TROUBLESHOOTING.md) before installing. Automated checks run on Windows Server 2025. Physical Windows 11 desktop testing is still pending.
 
+Future official builds will include GitHub-signed build provenance. See [signature verification](docs/RELEASING.md#verify-signed-build-provenance). The current installer predates this protection.
+
 ## Try it in a minute
 
 1. Drag a photo into **Create**. Crop around the face. Pick **Outline**, click around the edges and finish the outline.
@@ -42,3 +44,4 @@ This is an unsigned beta for Intel and AMD x64 PCs. Windows may warn about an un
 ## Open source, official downloads
 
 Point Drop is free and open source under the [MIT license](LICENSE). Anyone can download or fork the project and modify their own copy. Public access does not grant permission to write to the official repository. Proposed changes are reviewed by the maintainer before acceptance. Obtain official installers from this repository's [Releases](https://github.com/sugarbear91/PointDrop-Windows/releases), not third-party forks or repackaged copies. No personal cursor collection is bundled.
+
