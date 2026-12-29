@@ -1,5 +1,6 @@
 """Run the packaged UI on synthetic data without changing any system cursor."""
 
+import os
 from types import SimpleNamespace
 from PIL import Image, ImageDraw
 from .app import App
@@ -108,4 +109,8 @@ def exercise(root, path):
     editor.dirty = False
     root.update()
     assert not errors, errors
+    # Only the disposable installer test enables a real persistent session.
+    if os.environ.get("POINTDROP_TEST_PERSIST") == "1":
+        app.session.start(app.lib)
+        assert app.session.active() == "static"
     app.close()

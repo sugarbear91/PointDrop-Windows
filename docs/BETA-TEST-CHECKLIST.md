@@ -15,3 +15,5 @@ Record the build, Windows version, processor type, display scaling and result fo
 - [ ] Reinstall and uninstall. Verify the library survives and no helper remains after normal exit.
 
 For errors include steps, expected behavior and actual behavior. Use a disposable test image. Follow SECURITY.md for sensitive issues.
+
+- [ ] Apply roles, close the editor with X, and check the pointer remains. Reopen, verify Roles active, and Restore Windows. Repeat with reactive animation; test the Start-menu Restore Windows pointers shortcut while the editor is closed.

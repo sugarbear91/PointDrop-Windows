@@ -1,8 +1,8 @@
 [Setup]
 AppId=Sugarbear91.PointDrop.Windows
 AppName=Point Drop
-AppVersion=0.2.0-beta.7
-VersionInfoVersion=0.2.0.7
+AppVersion=0.2.0-beta.8
+VersionInfoVersion=0.2.0.8
 AppPublisher=Point Drop contributors
 AppPublisherURL=https://github.com/sugarbear91/PointDrop-Windows
 DefaultDirName={localappdata}\Programs\Point Drop
@@ -16,7 +16,7 @@ MinVersion=10.0.22000
 UninstallDisplayIcon={app}\PointDrop.exe
 SetupIconFile=..\build\pointdrop.ico
 OutputDir=..\output
-OutputBaseFilename=PointDrop-Windows-11-x64-0.2.0-beta.7-Setup
+OutputBaseFilename=PointDrop-Windows-11-x64-0.2.0-beta.8-Setup
 WizardStyle=modern
 Compression=lzma2
 SolidCompression=yes
@@ -43,3 +43,33 @@ Name: "{group}\Point Drop Guide"; Filename: "{app}\Guide.txt"
 
 [Run]
 Filename: "{app}\PointDrop.exe"; Description: "Open Point Drop"; Flags: postinstall nowait skipifsilent
+
+[Code]
+function RestoreInstalledCursorSession(): Boolean;
+var
+  Engine: String;
+  ResultCode: Integer;
+begin
+  Engine := ExpandConstant('{app}\_internal\pointdrop\PointDropEngine.exe');
+  Result := True;
+  if FileExists(Engine) then
+  begin
+    Result := Exec(Engine, '--restore', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    if Result then
+      Result := ResultCode = 0;
+  end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  if not RestoreInstalledCursorSession() then
+    Result := 'Point Drop could not restore the pointer scheme. Use Restore Windows pointers, then retry.';
+end;
+
+function InitializeUninstall(): Boolean;
+begin
+  Result := RestoreInstalledCursorSession();
+  if not Result then
+    MsgBox('Point Drop could not stop its cursor session. Use Restore Windows pointers, then retry uninstall.', mbError, MB_OK);
+end;

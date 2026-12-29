@@ -17,6 +17,10 @@ edge smoothing will ship in the manual editor.
 - Recheck dependency advisories, installer provenance and physical cursor
   behavior before a public release.
 
+## v0.2.0-beta.8: persistent cursor session
+- Keep static and reactive cursors active after closing the editor; Restore Windows explicitly stops either mode.
+- Test closing, reopening, recovery shortcut, upgrade and uninstall on physical Windows hardware. No startup task or permanent registry writes.
+
 ## Later
 - Validate display scaling, multiple monitors, keyboard navigation,
   recovery, battery impact and performance on Windows 11.

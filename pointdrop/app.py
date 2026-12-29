@@ -523,7 +523,7 @@ class App:
         if msg.askyesno(
             "Delete cursor", "Remove this saved cursor and its role assignments?"
         ):
-            if self.session.proc:
+            if self.session.active():
                 self.stop()
             self.lib.delete(k)
             if self.editor.key == k:
@@ -626,7 +626,7 @@ class App:
         button(p, "Apply roles", self.apply, True).pack(anchor="w")
         label(
             p,
-            "Minimize to keep your cursors active. Closing the window restores Windows.",
+            "Close Point Drop freely. Use Restore Windows to turn your cursors off.",
             "Info.TLabel",
         )
 
@@ -810,27 +810,26 @@ class App:
             return
         self.session.start(self.lib, self.project if animated else None)
         self.active.set("Reactive active" if animated else "Roles active")
-        self.status.set(
-            "Active until you restore Windows or exit. Reapply after editing."
-        )
+        self.status.set("Active even after closing Point Drop. Use Restore Windows to turn off.")
 
     def stop(self):
-        if self.session.proc:
-            self.session.stop()
-        else:
-            windows.restore()
+        self.session.stop()
         self.active.set("Windows scheme")
         self.status.set("Saved Windows pointer scheme restored.")
 
     def poll(self):
-        if self.session.proc and self.session.proc.poll() is not None:
-            self.stop()
-            self.status.set("Cursor session stopped. Windows pointers restored.")
+        try:
+            mode = self.session.active()
+            label = {"reactive": "Reactive active", "static": "Roles active"}.get(mode, "Windows scheme")
+            if self.active.get() != label:
+                self.active.set(label)
+        except OSError:
+            self.active.set("Cursor status unavailable")
         self.root.after(750, self.poll)
 
     def close(self):
         if not self.discard():
             return
-        self.session.stop()
+        self.session.detach()
         self.editor.history.close()
         self.root.destroy()

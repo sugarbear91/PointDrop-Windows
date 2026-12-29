@@ -16,17 +16,17 @@ Future official builds will include GitHub-signed build provenance. See [signatu
 
 ## Current development preview
 
-The v0.2.0-beta.7 manual editor candidate drops the experimental AI pipeline.
+The v0.2.0-beta.8 manual editor candidate drops the experimental AI pipeline.
 It adds **Cut out to keep** and **Cut out to remove**, with connected outline
-points, an Apply button and a smoother divider. The public download above
+points, an Apply button and a smoother divider. Applied cursors now stay active when the editor closes; Restore Windows turns them off. The public download above
 remains the original tested release until the new candidate is accepted.
 
 ## Try it in a minute
 
 1. Drag a photo into **Create**. Crop around the face. In the new candidate, choose **Cut out to keep**, click around the edges and select **Apply**. The original beta uses Outline / Finish outline.
 2. Choose 48 px. Click **Click point**, mark the tip and save.
-3. Under **Cursor roles**, choose it for **Normal** and click **Apply roles**. Keep the editor minimized while you work.
-4. Choose **Restore Windows** or exit to return to the saved scheme.
+3. Under **Cursor roles**, choose it for **Normal** and click **Apply roles**. In Beta 8 you can close the editor and keep the cursor active.
+4. Choose **Restore Windows** to return to the saved scheme.
 
 | What you want | Where to go |
 | --- | --- |
@@ -36,7 +36,7 @@ remains the original tested release until the new candidate is accepted.
 | Move a Linux collection over USB | Import .pdrop, .pdropset or .pdropanime |
 | Use a Windows cursor file elsewhere | Create → Export .cur |
 
-**Limits.** Windows supplies 13 supported roles. App-specific cursors, secure desktops and some web content can ignore changes. Reactive mode samples the physical left button. Very short clicks may be missed. High-DPI rendering and oversized cursors need real-device testing. Changes last for the current Point Drop session. Saved artwork and assignments survive restart.
+**Limits.** Windows supplies 13 supported roles. App-specific cursors, secure desktops and some web content can ignore changes. Reactive mode samples the physical left button. Very short clicks may be missed. High-DPI rendering and oversized cursors need real-device testing. Beta 8 changes survive editor exit during the current Windows login session; Windows can reset them on theme changes or sign-out. Saved artwork and assignments survive restart.
 
 ## Share a cursor
 

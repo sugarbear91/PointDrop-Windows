@@ -1,5 +1,11 @@
 # Release history
 
+## 0.2.0-beta.8 · Persistent login-session cursors
+
+- Closing the editor keeps static and reactive cursors active. Reopening detects the existing session; Restore Windows (including the Start-menu shortcut) stops it.
+- Static helper sleeps until stopped. Reactive animation continues locally without the editor. No permanent registry changes or startup task.
+- Setup stops the old helper and restores the Windows scheme before update or uninstall.
+
 ## 0.2.0-beta.7 · Manual editing preview
 
 - Two explicit click-to-outline modes: Cut out to keep and Cut out to remove. Apply commits a hard-edged cutout, Clear cancels it, and Undo restores the image.

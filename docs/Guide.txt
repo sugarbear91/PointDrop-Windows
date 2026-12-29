@@ -1,4 +1,4 @@
-POINT DROP  |  Windows 11 x64  |  v0.2.0 Beta 7
+POINT DROP  |  Windows 11 x64  |  v0.2.0 Beta 8
 
 GET STARTED
 Run the Setup.exe from the Windows repository. The installer contains the
@@ -26,7 +26,7 @@ MAKE YOUR FIRST CURSOR
 6. Select Click point and click the tip that should register a mouse click.
    The yellow cross marks it. Recheck it after rotating or cropping.
 7. Enter a name, then Save. In Cursor roles, choose the saved cursor for
-   Normal and click Apply roles. Minimize Point Drop to keep it active.
+   Normal and click Apply roles. Close Point Drop if you like; your cursor stays active.
 
 MY CURSORS
 Double-click to edit. Save updates the existing revision and keeps its
@@ -50,11 +50,15 @@ RAT WHEN RELEASED, CAT WHEN HELD
    Importing another animation replaces the current sequence after confirmation.
 
 RESTORE AND RECOVER
-Use Restore Windows or exit the editor to reload the saved Windows scheme.
-Stop also ends the static assignments for this session. Reopen Point Drop
-and choose Apply roles or Start reactive to resume. No automatic startup.
-If both processes fail, close Point Drop, then open Restore Windows pointers
-in Start. You can also press Win+R, type main.cpl, open Pointers, select
+Use Restore Windows to stop the active cursor and reload the saved Windows
+scheme. Closing the editor leaves static and reactive cursors active. A
+small native helper remains running until you restore or replace the session.
+Open Restore Windows pointers in Start even if the editor is closed.
+Reopening Point Drop shows the current active session. Windows may reset
+temporary cursors when changing themes, signing out or restarting; there is
+no automatic startup or permanent registry change. Updating or uninstalling
+Point Drop stops its active helper and restores the saved Windows scheme.
+If the helper fails, open Restore Windows pointers in Start. You can also press Win+R, type main.cpl, open Pointers, select
 the desired scheme and Apply. Windows applications with custom pointers
 can ignore a system role. Very brief clicks can be missed. Windows may
 scale large pointers differently across displays.

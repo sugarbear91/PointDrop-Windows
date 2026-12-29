@@ -22,7 +22,7 @@ If the values differ, discard the download. The beta lacks a publisher signature
 
 ## Recover the original scheme
 
-Exit the editor. Open **Restore Windows pointers** from Start. If needed, use Win+R → main.cpl → Pointers and apply your preferred scheme. Reloading the saved scheme may also clear temporary changes from other cursor utilities.
+Use **Restore Windows** in the editor or open **Restore Windows pointers** from Start. Closing the editor alone does not stop the cursor. If needed, use Win+R → main.cpl → Pointers and apply your preferred scheme. Reloading the saved scheme may also clear temporary changes from other cursor utilities.
 
 ## The library is locked or damaged
 

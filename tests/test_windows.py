@@ -1,4 +1,4 @@
-import os, struct, tempfile, unittest, sys, zipfile
+import os, struct, tempfile, unittest, sys, zipfile, subprocess
 from pathlib import Path
 from unittest.mock import patch
 from PIL import Image
@@ -149,15 +149,46 @@ class WindowsTests(unittest.TestCase):
         s = w.Session()
         try:
             s.start(self.lib, self.project)
+            self.assertEqual(s.active(), "reactive")
             self.assertIsNone(s.proc.poll())
             p = s.proc
-            p.stdin.close()
+            s.detach()
+            self.assertIsNone(p.poll())
+            reopened = w.Session()
+            self.assertEqual(reopened.active(), "reactive")
+            reopened.stop()
             self.assertEqual(p.wait(timeout=5), 0)
-            s.stop()
+            self.assertIsNone(reopened.active())
             s.start(self.lib)
+            self.assertEqual(s.active(), "static")
             s.stop()
+            self.assertIsNone(s.active())
         finally:
-            s.stop()
+            w.restore()
+
+    @unittest.skipUnless(
+        os.environ.get("POINTDROP_CI_DESKTOP") == "1" and sys.platform == "win32",
+        "Disposable Windows runner only",
+    )
+    def test_cursor_survives_owner_process_exit(self):
+        # A separate Python process starts the real helper and exits. A new
+        # Session sees it and can explicitly turn it off. Test both modes.
+        code = ("from pathlib import Path; import sys; "
+                "from pointdrop import core, windows; "
+                "from pointdrop.reactive import ReactiveProject; "
+                "lib=core.Library(Path(sys.argv[1])); "
+                "s=windows.Session(); "
+                "s.start(lib, ReactiveProject(lib.path) if sys.argv[2]=='reactive' else None); "
+                "s.detach()")
+        try:
+            for mode in ("static", "reactive"):
+                subprocess.run([sys.executable, "-c", code, str(self.lib.path), mode],
+                               check=True, timeout=30)
+                self.assertEqual(w.Session().active(), mode)
+                # Same entry point as the Start-menu Restore shortcut.
+                w.restore()
+                self.assertIsNone(w.Session().active())
+        finally:
             w.restore()
 
     def test_animation_gif(self):

@@ -1,4 +1,4 @@
-// Own the temporary cursor session. Only read the physical left button when animated.
+// Own the login-session cursor independently of the editor. Only sample clicks when animated.
 #define WIN32_LEAN_AND_MEAN
 #define _CRT_SECURE_NO_WARNINGS
 #include <windows.h>
@@ -74,35 +74,120 @@ static int restore(void) {
     return SystemParametersInfoW(SPI_SETCURSORS,0,NULL,0) ? 0 : 5;
 }
 
-int wmain(int argc, wchar_t **argv) {
-    if (argc!=2) return 2;
-    if (!wcscmp(argv[1],L"--restore")) return restore();
-    if (!load_plan()) return 3;
-    if (!wcscmp(argv[1],L"--check")) return 0;
-    if (wcscmp(argv[1],L"--run")) return 2;
-    HANDLE parent=GetStdHandle(STD_INPUT_HANDLE);
-    DWORD available;
-    if (!PeekNamedPipe(parent,NULL,0,NULL,&available,NULL)) return 2;
-    wchar_t base[MAX_PATH];
-    if (!GetSystemDirectoryW(base,MAX_PATH) || !SetCurrentDirectoryW(base)) return 3;
+// Session-local kernel objects disappear when the owning helper exits. The
+// command mutex serializes start and restore; the owner mutex is held until
+// the saved scheme is restored and the session has stopped.
+#define COMMAND_NAME L"Local\\PointDrop.CursorCommand.v1"
+#define OWNER_NAME L"Local\\PointDrop.CursorOwner.v1"
+#define STOP_NAME L"Local\\PointDrop.CursorStop.v1"
+#define STATIC_NAME L"Local\\PointDrop.CursorStatic.v1"
+#define REACTIVE_NAME L"Local\\PointDrop.CursorReactive.v1"
+
+static int acquired(DWORD result) {
+    return result == WAIT_OBJECT_0 || result == WAIT_ABANDONED;
+}
+
+static HANDLE command_lock(void) {
+    HANDLE h=CreateMutexW(NULL,FALSE,COMMAND_NAME);
+    if (!h) return NULL;
+    if (!acquired(WaitForSingleObject(h,5000))) {
+        CloseHandle(h);
+        return NULL;
+    }
+    return h;
+}
+
+static void unlock(HANDLE h) {
+    ReleaseMutex(h);
+    CloseHandle(h);
+}
+
+static int stop_session(void) {
+    HANDLE command=command_lock();
+    if (!command) return 6;
+    int result=0;
+    HANDLE owner=OpenMutexW(SYNCHRONIZE|MUTEX_MODIFY_STATE,FALSE,OWNER_NAME);
+    if (owner) {
+        DWORD status=WaitForSingleObject(owner,0);
+        if (status==WAIT_TIMEOUT) {
+            HANDLE stop=OpenEventW(EVENT_MODIFY_STATE,FALSE,STOP_NAME);
+            if (!stop) result=6;
+            else {
+                if (!SetEvent(stop)) result=6;
+                CloseHandle(stop);
+            }
+            if (!result) status=WaitForSingleObject(owner,5000);
+        }
+        if (acquired(status)) ReleaseMutex(owner);
+        else result=6;
+        CloseHandle(owner);
+    } else if (GetLastError()!=ERROR_FILE_NOT_FOUND) result=6;
+    // Do not race a still-running animation if it could not be stopped.
+    if (!result) result=restore();
+    unlock(command);
+    return result;
+}
+
+static int run_session(void) {
+    HANDLE command=command_lock();
+    if (!command) return 6;
+    HANDLE owner=CreateMutexW(NULL,FALSE,OWNER_NAME);
+    if (!owner || !acquired(WaitForSingleObject(owner,0))) {
+        if (owner) CloseHandle(owner);
+        unlock(command);
+        return 6;
+    }
+    SetLastError(ERROR_SUCCESS);
+    HANDLE stop=CreateEventW(NULL,TRUE,FALSE,STOP_NAME);
+    DWORD stop_error=GetLastError();
+    SetLastError(ERROR_SUCCESS);
+    HANDLE active=CreateEventW(NULL,TRUE,FALSE,nframes ? REACTIVE_NAME : STATIC_NAME);
+    DWORD active_error=GetLastError();
+    if (!stop || !active || stop_error==ERROR_ALREADY_EXISTS ||
+        active_error==ERROR_ALREADY_EXISTS) {
+        if (active) CloseHandle(active);
+        if (stop) CloseHandle(stop);
+        unlock(owner);
+        unlock(command);
+        return 6;
+    }
     int ok=display(-1,1);
-    if(ok) { puts("READY"); fflush(stdout); }
+    if (ok) ok=SetEvent(active);
+    if (ok) { puts("READY"); fflush(stdout); }
+    unlock(command);
     int current=-1;
     ULONGLONG due=0;
-    // The anonymous pipe breaks even when the editor exits abnormally.
-    while(ok && PeekNamedPipe(parent,NULL,0,NULL,&available,NULL) && !available) {
-        if (nframes) {
-            int down=(GetAsyncKeyState(VK_LBUTTON)&0x8000)!=0;
-            ULONGLONG now=GetTickCount64();
-            int next=select_frame(current,down,now,due);
-            if (next!=current) {
-                ok=display(next,0);
-                if(next>=0) due=now+(ULONGLONG)delays[next];
-                current=next;
-            }
+    while (ok) {
+        // A static session sleeps until explicitly stopped; only reactive
+        // sessions wake to sample the physical left mouse button.
+        DWORD status=WaitForSingleObject(stop,nframes ? 12 : INFINITE);
+        if (status==WAIT_OBJECT_0) break;
+        if (status!=WAIT_TIMEOUT || !nframes) { ok=0; break; }
+        int down=(GetAsyncKeyState(VK_LBUTTON)&0x8000)!=0;
+        ULONGLONG now=GetTickCount64();
+        int next=select_frame(current,down,now,due);
+        if (next!=current) {
+            ok=display(next,0);
+            if (next>=0) due=now+(ULONGLONG)delays[next];
+            current=next;
         }
-        Sleep(nframes ? 12 : 100);
     }
     int result=restore();
+    ResetEvent(active);
+    CloseHandle(active);
+    CloseHandle(stop);
+    unlock(owner);
     return result ? result : (ok ? 0 : 4);
+}
+
+int wmain(int argc, wchar_t **argv) {
+    if (argc!=2) return 2;
+    if (!wcscmp(argv[1],L"--restore")) return stop_session();
+    if (wcscmp(argv[1],L"--check") && wcscmp(argv[1],L"--run")) return 2;
+    if (!load_plan()) return 3;
+    if (!wcscmp(argv[1],L"--check")) return 0;
+    wchar_t base[MAX_PATH];
+    UINT length=GetSystemDirectoryW(base,MAX_PATH);
+    if (!length || length>=MAX_PATH || !SetCurrentDirectoryW(base)) return 3;
+    return run_session();
 }
