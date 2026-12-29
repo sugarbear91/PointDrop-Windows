@@ -27,3 +27,13 @@ jobs:
         env:
           POINTDROP_CI_DESKTOP: '1'
         run: .\.venv\Scripts\python.exe -m unittest discover -s tests -v
+      - name: Package offline Windows installer
+        run: .\packaging\build.ps1
+      - name: Verify installed application without Python on PATH
+        run: .\packaging\verify.ps1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pointdrop-windows-x64
+          path: output/*
+          if-no-files-found: error
+          retention-days: 14
