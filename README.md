@@ -25,7 +25,7 @@ Future official builds will include GitHub-signed build provenance. See [signatu
 | --- | --- |
 | Clean up a detailed photo | Ctrl + wheel, middle drag, brush slider, right-click undo |
 | Keep two revisions | My cursors → Edit → Save copy |
-| Use a rat at rest and a cat on click | Reactive → rat under Released → cat under Held → Use only this → Start reactive |
+| Use a Tom at rest and a Jerry on click | Reactive → Tom under Released → Jerry under Held → Use only this → Start reactive |
 | Move a Linux collection over USB | Import .pdrop, .pdropset or .pdropanime |
 | Use a Windows cursor file elsewhere | Create → Export .cur |
 
