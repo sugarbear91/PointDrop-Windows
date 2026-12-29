@@ -1,8 +1,8 @@
 [Setup]
 AppId=Sugarbear91.PointDrop.Windows
 AppName=Point Drop
-AppVersion=0.2.0-beta.5
-VersionInfoVersion=0.2.0.5
+AppVersion=0.2.0-beta.6
+VersionInfoVersion=0.2.0.6
 AppPublisher=Point Drop contributors
 AppPublisherURL=https://github.com/sugarbear91/PointDrop-Windows
 DefaultDirName={localappdata}\Programs\Point Drop
@@ -17,7 +17,7 @@ UninstallDisplayIcon={app}\PointDrop.exe
 SetupIconFile=..\build\pointdrop.ico
 #ifdef BundleAI
 OutputDir=..\output-ai-setup
-OutputBaseFilename=PointDrop-Windows-11-x64-0.2.0-beta.5-Offline-Setup
+OutputBaseFilename=PointDrop-Windows-11-x64-0.2.0-beta.6-Offline-Setup
 DiskSpanning=yes
 DiskSliceSize=1500000000
 SlicesPerDisk=8
@@ -25,7 +25,7 @@ Compression=lzma2/fast
 SolidCompression=no
 #else
 OutputDir=..\output
-OutputBaseFilename=PointDrop-Windows-11-x64-0.2.0-beta.5-Setup
+OutputBaseFilename=PointDrop-Windows-11-x64-0.2.0-beta.6-Setup
 Compression=lzma2
 SolidCompression=yes
 #endif

@@ -9,7 +9,7 @@ if (Get-ChildItem dist\PointDrop -Recurse -File -Include '*.pdrop*','library.jso
 $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
 if ($BundleAI) {
     $pack = "output-ai\PointDrop-SmartSelect"
-    foreach ($part in @("runtime\python.exe","model\model.safetensors","matting\model.safetensors","SHA256SUMS.txt","dependency-report.json")) {
+    foreach ($part in @("runtime\python.exe","model\model.safetensors","matting\model.safetensors","SHA256SUMS.txt","dependency-report.json","audit\security-report.json","audit\requirements-resolved-hashes.txt")) {
         if (!(Test-Path (Join-Path $pack $part) -PathType Leaf)) { throw "Incomplete bundled AI pack: $part" }
     }
     & $compiler /DBundleAI packaging\setup.iss

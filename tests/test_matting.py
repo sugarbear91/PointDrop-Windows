@@ -84,6 +84,22 @@ class NativeMattingTests(unittest.TestCase):
         self.assertTrue(any(60 < v < 180 for v in values))
         self.assertLessEqual(max(abs(a-b) for a,b in zip(values,values[1:])),4)
 
+    def test_vertical_tile_overlap_retains_blend(self):
+        image = Image.new("RGB",(240,1500))
+        mask = Image.new("L",image.size)
+        ImageDraw.Draw(mask).rectangle((60,30,180,1460), fill=255)
+        seen = []
+        def infer(rgb, trimap):
+            seen.append(rgb.size)
+            return Image.new("L",rgb.size,60 if len(seen)==1 else 180)
+        alpha = native_refine(image,mask,12,infer)
+        self.assertGreaterEqual(len(seen),3)
+        self.assertEqual(alpha.getpixel((120,700)),255)
+        self.assertEqual(alpha.getpixel((10,700)),0)
+        values = [alpha.getpixel((60,y)) for y in range(500,660)]
+        self.assertTrue(any(60 < v < 180 for v in values))
+        self.assertLessEqual(max(abs(a-b) for a,b in zip(values,values[1:])),4)
+
     def test_halo_removal_preserves_opaque_and_original_alpha(self):
         # Known compositing equation: red subject against blue background, 50% coverage.
         source = Image.new("RGBA",(64,64),(0,0,200,255))

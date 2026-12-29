@@ -98,11 +98,15 @@ def native_refine(image, mask, width, infer, progress=None):
     box = (max(0,bbox[0]-pad), max(0,bbox[1]-pad),
            min(image.width,bbox[2]+pad), min(image.height,bbox[3]+pad))
     original = mask.crop(box)
-    # A full-crop accumulator keeps blending deterministic; inference stays tile-sized.
+    # Accumulate in a rolling tile-row stripe. Once all horizontally overlapping
+    # tiles in a row have contributed, rows before the next tile start are final.
+    # This preserves the same blend while avoiding two image-sized float arrays.
     w, h = original.size
-    total = np.zeros((h,w), dtype=np.float32)
-    weights = np.zeros_like(total)
     tile, stride, context = 640, 512, 128
+    total = np.zeros((min(tile,h),w), dtype=np.float32)
+    weights = np.zeros_like(total)
+    result = np.array(original)
+    predicted = False
 
     def axis_starts(length):
         return list(range(0, max(1, length-(tile-stride)), stride))
@@ -137,7 +141,8 @@ def native_refine(image, mask, width, infer, progress=None):
     xs, ys = axis_starts(w), axis_starts(h)
     tile_count = len(xs) * len(ys)
     done = 0
-    for y in ys:
+    for row_index, y in enumerate(ys):
+        y1 = min(y+tile,h)
         for x in xs:
             if progress:
                 progress(done, tile_count)
@@ -160,17 +165,31 @@ def native_refine(image, mask, width, infer, progress=None):
             if alpha.mode != "L" or alpha.size != rgb.size:
                 raise ValueError("Matting model returned an invalid tile.")
             weight = ramp(y1-y,y,y1,h)[:,None] * ramp(x1-x,x,x1,w)[None,:] * unknown
-            total[y:y1,x:x1] += np.asarray(alpha,dtype=np.float32)[sy,sx] * weight
-            weights[y:y1,x:x1] += weight
+            total[:y1-y,x:x1] += np.asarray(alpha,dtype=np.float32)[sy,sx] * weight
+            weights[:y1-y,x:x1] += weight
+
+        next_y = ys[row_index+1] if row_index+1 < len(ys) else h
+        flush = next_y-y
+        # The next tile row cannot modify these rows. Normalize only where a
+        # prediction exists and keep the original mask elsewhere.
+        block_total, block_weight = total[:flush], weights[:flush]
+        valid = block_weight > 0
+        if valid.any():
+            predicted = True
+            np.divide(block_total,block_weight,out=block_total,where=valid)
+            result[y:next_y][valid] = np.rint(block_total[valid]).clip(0,255).astype(np.uint8)
+        carry = max(0,y1-next_y)
+        if carry:
+            # Explicit copy avoids overlap aliasing while retaining the feathered
+            # 128-row boundary that the next row will also contribute to.
+            total[:carry] = total[flush:flush+carry].copy()
+            weights[:carry] = weights[flush:flush+carry].copy()
+        total[carry:] = 0
+        weights[carry:] = 0
     if progress:
         progress(tile_count, tile_count)
-    if not weights.any():
+    if not predicted:
         raise ValueError("No suitable native edge region. Try Fast or a narrower edge width.")
-    result = np.array(original)
-    # Calculate in place where any tile provided a prediction.
-    valid = weights > 0
-    np.divide(total,weights,out=total,where=valid)
-    result[valid] = np.rint(total[valid]).clip(0,255).astype(np.uint8)
     out = mask.copy()
     out.paste(Image.fromarray(result),box[:2])
     return out

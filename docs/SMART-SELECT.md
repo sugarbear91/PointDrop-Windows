@@ -2,11 +2,17 @@
 
 Point Drop's existing manual editing works without an AI pack. The optional Smart Select CPU and NVIDIA CUDA packs use pinned Meta SAM 2.1 Base Plus and ViTMatte Small (Composition-1k) safetensors models via Transformers and PyTorch. Model inference is local, with offline flags set before imports and explicit network connections blocked in the worker. Point Drop never downloads a model or sends an image to a server. Building the AI pack is the only step that requires internet.
 
-## Beta 5 bundled offline installer
+## Bundled offline installer (Beta 5+)
 
 The lightweight editor remains available. The **full offline candidate** includes the CPU runtime and both AI models in the installer data. Download the entire candidate artifact, extract the ZIP, keep its Setup.exe and all numbered .bin files together, and run Setup.exe. The numbered files are not separate installers. The split format keeps individual files below common distribution size limits. After installation, Smart Select finds the bundled runtime in the Point Drop application directory without needing a separate Python or model download. Keep sufficient disk space for the download and installation. An existing complete user-installed AI pack (such as the optional NVIDIA pack) takes precedence. Uninstall removes bundled application files while preserving the separately stored user cursor library.
 
 The automated candidate check installs the bundled edition, runs actual inference through the frozen PointDrop application with Python removed from PATH, verifies reinstall and uninstallation, and produces SHA-256 checksums for every setup part. It is not a public release or a claim that code signing, license review, GPU testing and physical-machine testing have finished.
+
+## Beta 6: memory and build security
+
+Native edge refinement accumulates overlapping tiles in a rolling row stripe rather than keeping full-image floating-point prediction and weight buffers. A controlled Linux 20-megapixel regression with simulated predictions (41 inference calls) produced byte-identical alpha; process peak RSS decreased from approximately 358 MiB to 212 MiB. This isolates blending memory and is not a real-model or Windows hardware benchmark.
+
+CI now records a platform-specific, SHA-256-pinned wheel inventory and checks resolved Python distributions against OSV's PyPI advisory database during the **build**, never during application use. The security report and hash inventory are included in the AI pack and editor notices, with small separate CI artifacts for the CPU, CUDA and editor builds. The hash inventory describes what was resolved; it does not yet constrain future dependency resolution. CPU/CUDA local version variants are queried using their upstream public versions. A missing scan, network error or discovered advisory is not a passing security check; candidate builds may continue to enable controlled testing. Review the report and use `packaging/audit_dependencies.py <pip-report> <output-dir> --strict` to recheck the same resolved dependencies before any publication. Strict mode exits nonzero for both found advisories and unavailable scans. Preserve the original pip reports with the build records. A successful OSV check does not certify native DLLs, model licenses, installer trust or the absence of malware. Keep official releases gated on the remaining reviews.
 
 ## Build or install a separate pack
 
@@ -26,7 +32,7 @@ This downloads the official signed Python embeddable runtime, pinned primary run
 
 For a test build, the Offline Smart Select model workflow provides the bundled CPU installer and the experimental standalone CUDA candidate after their checks pass. Artifacts expire after seven days. The standalone pack is not an installer and is not required for manual editing.
 
-The builder resolves the official PyTorch wheels directly from their selected index, and resolves other dependencies using PyPI. It records exact resolved versions, origins and available wheel hashes in dependency-report.json. Each model checkpoint is pinned to a revision and a published SHA-256 digest; the worker checks the digest before loading weights. This prevents accidental corruption or unexpected checkpoint substitution, not arbitrary tampering with user-writable source/runtime files. A complete transitive dependency lock, vulnerability and redistribution-license review, physical-device testing and installer signing are still release gates. Do not redistribute an unreviewed pack as an official release. Use only a trusted build, verify the supplied checksums and retain all dependency and model notices.
+The builder resolves the official PyTorch wheels directly from their selected index, and resolves other dependencies using PyPI. It records exact resolved versions, origins and available wheel hashes in dependency-report.json. Each model checkpoint is pinned to a revision and a published SHA-256 digest; the worker checks the digest before loading weights. This prevents accidental corruption or unexpected checkpoint substitution, not arbitrary tampering with user-writable source/runtime files. A reproducible, enforced transitive dependency lock, advisory remediation and redistribution-license review, physical-device testing and installer signing are still release gates. Do not redistribute an unreviewed pack as an official release. Use only a trusted build, verify the supplied checksums and retain all dependency and model notices.
 
 On your Windows test machine, quit Point Drop. Copy the completed pack folder to:
 

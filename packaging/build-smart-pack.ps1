@@ -24,6 +24,9 @@ $wheels = @(Get-ChildItem $wheelDir -Filter '*.whl' | Select-Object -ExpandPrope
 if ($wheels.Count -ne 2) { throw 'Unexpected PyTorch wheel selection' }
 py -3.12 -m pip install --no-cache-dir --disable-pip-version-check --only-binary=:all: --target "$runtime\Lib\site-packages" --index-url 'https://pypi.org/simple' --report "$root\dependency-report.json" @wheels 'transformers==4.57.3' 'pillow==13.0.0'
 if ($LASTEXITCODE) { throw 'Installing the selected AI runtime failed' }
+# Record resolved wheel digests and query known advisories before discarding staged wheels.
+py -3.12 packaging\audit_dependencies.py "$root\dependency-report.json" "$root\audit" --wheel-dir $wheelDir
+if ($LASTEXITCODE) { throw 'AI dependency inventory failed' }
 Remove-Item -LiteralPath $wheelDir -Recurse -Force
 & "$runtime\python.exe" -I -c "import torch,sys; print(torch.__version__, torch.version.cuda); assert (torch.version.cuda == '12.8' if sys.argv[1]=='cuda' else torch.version.cuda is None)" $Accelerator
 if ($LASTEXITCODE) { throw 'Installed runtime is not the selected build variant' }

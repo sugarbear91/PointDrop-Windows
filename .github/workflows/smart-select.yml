@@ -4,6 +4,12 @@ on:
     paths:
       - 'pointdrop/smart*.py'
       - 'packaging/build-smart-pack.ps1'
+      - 'packaging/audit_dependencies.py'
+      - 'requirements.txt'
+      - 'pointdrop/selftest.py'
+      - 'pointdrop/__init__.py'
+      - 'tests/test_matting.py'
+      - 'tests/test_audit_dependencies.py'
       - 'tests/smart_model_smoke.py'
       - 'tests/test_device.py'
       - 'tests/smart_photo_benchmark.py'
@@ -31,6 +37,13 @@ jobs:
       - run: .\packaging\build-smart-pack.ps1
         env:
           POINTDROP_EXPECT_DEVICE: cpu
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: PointDrop-AI-CPU-security-report
+          path: output-ai/PointDrop-SmartSelect/audit/
+          if-no-files-found: warn
+          retention-days: 14
       - name: Benchmark offline photo selection
         run: .\packaging\benchmark-photos.ps1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -39,11 +52,25 @@ jobs:
           path: photo-benchmark/results/
           if-no-files-found: error
           retention-days: 7
-      - name: Build bundled offline installer
+      - name: Prepare and audit bundled editor dependencies
         shell: pwsh
         run: |
           py -3.12 -m venv .venv
-          .\.venv\Scripts\python.exe -m pip install --only-binary=:all: -r requirements.txt
+          New-Item -ItemType Directory -Force build | Out-Null
+          .\.venv\Scripts\python.exe -m pip install --only-binary=:all: --index-url https://pypi.org/simple --report build\app-dependency-report.json -r requirements.txt
+          if ($LASTEXITCODE) { throw 'Editor dependency install failed' }
+          py -3.12 packaging\audit_dependencies.py build\app-dependency-report.json build\notices\dependency-audit
+          if ($LASTEXITCODE) { throw 'Editor dependency inventory failed' }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: PointDrop-bundled-editor-security-report
+          path: build/notices/dependency-audit/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Build bundled offline installer
+        shell: pwsh
+        run: |
           .\packaging\compile.cmd
           if ($LASTEXITCODE) { throw 'Native compile failed' }
           .\packaging\build.ps1 -BundleAI
@@ -69,6 +96,13 @@ jobs:
       - run: .\packaging\build-smart-pack.ps1 -Accelerator cuda
         env:
           POINTDROP_EXPECT_DEVICE: cpu
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: PointDrop-AI-CUDA-security-report
+          path: output-ai/PointDrop-SmartSelect/audit/
+          if-no-files-found: warn
+          retention-days: 14
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: PointDrop-SmartSelect-Windows-x64-CUDA-candidate
