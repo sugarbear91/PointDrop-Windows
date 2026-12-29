@@ -3,7 +3,12 @@ import tempfile
 import unittest
 from pathlib import Path
 from PIL import Image
-from pointdrop.smart import apply_mask, pack_paths
+from pointdrop.smart import apply_mask, pack_paths, LocalSession
+from pointdrop.smart_worker import verify_weights
+from unittest.mock import patch
+import hashlib
+import io
+from types import SimpleNamespace
 
 class SmartTests(unittest.TestCase):
     def test_mask_preserves_color_and_existing_alpha(self):
@@ -40,3 +45,38 @@ class SmartTests(unittest.TestCase):
             python, model = pack_paths(Path(tmp)/"Library")
             self.assertEqual(python, root/"runtime"/"python.exe")
             self.assertEqual(model, root/"model")
+
+    def test_bundled_pack_and_override(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            for path in (root/"app"/"SmartSelect",root/"profile"/"SmartSelect"):
+                (path/"runtime").mkdir(parents=True)
+                (path/"model").mkdir()
+                (path/"runtime"/"python.exe").touch()
+                for f in ("model.safetensors","config.json","preprocessor_config.json"):
+                    (path/"model"/f).touch()
+            with patch("sys.frozen",True,create=True), patch("sys.executable",str(root/"app"/"PointDrop.exe")):
+                self.assertEqual(pack_paths(root/"profile"/"Library")[1],root/"profile"/"SmartSelect"/"model")
+                (root/"profile"/"SmartSelect"/"model"/"config.json").unlink()
+                self.assertEqual(pack_paths(root/"profile"/"Library")[1],root/"app"/"SmartSelect"/"model")
+
+    def test_progress_events_do_not_replace_final_result(self):
+        session=LocalSession.__new__(LocalSession)
+        session.process=SimpleNamespace(stdout=io.StringIO(
+            '{"progress":{"stage":"tiles","done":1,"total":3}}\n'
+            '{"progress":{"stage":"tiles","done":99,"total":3}}\n'
+            '{"count":2,"device":"cpu"}\n'))
+        received=[]
+        session.on_progress=received.append
+        self.assertEqual(session._response()["count"],2)
+        self.assertEqual(received,[{"stage":"tiles","done":1,"total":3}])
+        self.assertEqual(session.backend,"CPU")
+
+    def test_weights_integrity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"weights.safetensors"
+            path.write_bytes(b"fixture")
+            verify_weights(path,hashlib.sha256(b"fixture").hexdigest())
+            path.write_bytes(b"modified")
+            with self.assertRaisesRegex(ValueError,"integrity"):
+                verify_weights(path,hashlib.sha256(b"fixture").hexdigest())

@@ -6,6 +6,11 @@ on:
       - 'packaging/build-smart-pack.ps1'
       - 'tests/smart_model_smoke.py'
       - 'tests/test_device.py'
+      - 'tests/smart_photo_benchmark.py'
+      - 'packaging/benchmark-photos.ps1'
+      - 'packaging/setup.iss'
+      - 'packaging/build.ps1'
+      - 'packaging/verify.ps1'
       - '.github/workflows/smart-select.yml'
   workflow_dispatch:
     inputs:
@@ -18,7 +23,7 @@ permissions:
 jobs:
   offline-model:
     runs-on: windows-2025
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -26,10 +31,28 @@ jobs:
       - run: .\packaging\build-smart-pack.ps1
         env:
           POINTDROP_EXPECT_DEVICE: cpu
+      - name: Benchmark offline photo selection
+        run: .\packaging\benchmark-photos.ps1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: PointDrop-SmartSelect-Windows-x64-candidate
-          path: output-ai/PointDrop-SmartSelect/
+          name: PointDrop-real-photo-benchmark
+          path: photo-benchmark/results/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Build bundled offline installer
+        shell: pwsh
+        run: |
+          py -3.12 -m venv .venv
+          .\.venv\Scripts\python.exe -m pip install --only-binary=:all: -r requirements.txt
+          .\packaging\compile.cmd
+          if ($LASTEXITCODE) { throw 'Native compile failed' }
+          .\packaging\build.ps1 -BundleAI
+      - name: Verify installed editor and actual bundled AI inference
+        run: .\packaging\verify.ps1 -BundleAI
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: PointDrop-Windows-x64-full-offline-candidate
+          path: output-ai-setup/*
           if-no-files-found: error
           compression-level: 0
           retention-days: 7

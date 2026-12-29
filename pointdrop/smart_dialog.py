@@ -79,6 +79,9 @@ class SmartDialog:
         self.canvas.pack(fill="both", expand=True, padx=8)
         self.canvas.bind("<Configure>", lambda _: self.draw())
         self.canvas.bind("<Button-1>", self.click)
+        self.progress = ttk.Progressbar(self.window, mode="indeterminate")
+        self.progress.pack(fill="x", padx=8, pady=(4,0))
+        self.progress.start(12)
         footer = ttk.Frame(self.window, padding=8)
         footer.pack(fill="x")
         ttk.Label(footer, textvariable=self.status, wraplength=480).pack(side="left", fill="x", expand=True)
@@ -94,6 +97,7 @@ class SmartDialog:
         try:
             with_session = LocalSession(self.source, python, model)
             self.session = with_session
+            with_session.on_progress = lambda event: self.events.put(("progress", event))
             try:
                 if self.cancelled.is_set():
                     return
@@ -151,6 +155,7 @@ class SmartDialog:
             return
         widths = dict(zip(("Narrow", "Normal", "Wide"), EDGE_WIDTHS))
         self.busy = True
+        self.show_progress({"stage":"refine"})
         self.status.set("Refining fine edges locally… This may take a while.")
         self.commands.put_nowait(("refine", (self.index, widths[self.edge_width.get()], self.quality.get().lower())))
         self.controls()
@@ -201,21 +206,47 @@ class SmartDialog:
         self.refined.clear()
         self.corrected.clear()
         self.busy = True
+        self.show_progress({"stage":"select"})
         self.status.set("Selecting locally…")
         self.commands.put_nowait(("select", [p[:] for p in self.points]))
         self.controls()
         self.draw()
+
+    def show_progress(self, event):
+        stage = event["stage"]
+        messages = {
+            "startup": "Loading local AI models…",
+            "select": "Finding the selected object…",
+            "refine": "Refining edges…",
+            "colors": "Estimating background color halos…",
+            "fallback": "GPU unavailable. Retrying on CPU…",
+        }
+        self.progress.stop()
+        if stage == "tiles" and event.get("total"):
+            done,total = event["done"],event["total"]
+            self.progress.configure(mode="determinate", maximum=total, value=done)
+            self.status.set(f"Native refinement: {done} of {total} tiles checked")
+        else:
+            self.progress.configure(mode="indeterminate", maximum=100, value=0)
+            self.progress.start(12)
+            self.status.set(messages.get(stage,"Processing locally…"))
 
     def poll(self):
         if self.closed:
             return
         try:
             kind, value = self.events.get_nowait()
+            if kind == "progress":
+                self.show_progress(value)
+                self.window.after(20, self.poll)
+                return
             if kind == "backend":
                 self.backend.set(value)
                 self.window.after(80, self.poll)
                 return
             self.busy = False
+            self.progress.stop()
+            self.progress.configure(mode="determinate", maximum=100, value=100)
             if kind == "ready":
                 self.status.set("Click the object to keep. Add or remove points to refine it.")
             elif kind == "mask":

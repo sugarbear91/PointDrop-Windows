@@ -14,6 +14,18 @@ def emit(out, **message):
     out.flush()
 
 
+SAM_SHA256 = "2012733a0de5d03efd1bba550a2847c4551be9ef2e0d497c83074df66189f780"
+MATTE_SHA256 = "bda9289db1bb6762d978b42d1c62ae3f34daf7497171a347a1d09657efd788cb"
+
+
+def verify_weights(path, expected):
+    import hashlib
+    with path.open("rb") as stream:
+        actual = hashlib.file_digest(stream, "sha256").hexdigest()
+    if actual != expected:
+        raise ValueError(f"Local model integrity check failed: {path.name}. Replace with the official pack.")
+
+
 def edge_trimap(mask, radius):
     """Erode and dilate a binary mask to produce known FG/BG and unknown edges."""
     from PIL import Image, ImageFilter
@@ -68,7 +80,7 @@ def refine_edges(image, mask, width, infer):
     return result
 
 
-def native_refine(image, mask, width, infer):
+def native_refine(image, mask, width, infer, progress=None):
     """Native pixels in overlapping tiles; only the uncertain edge band changes."""
     import numpy as np
     from PIL import Image
@@ -122,8 +134,14 @@ def native_refine(image, mask, width, infer):
             a = count > 0 if dilate else count == k
         return a
 
-    for y in axis_starts(h):
-        for x in axis_starts(w):
+    xs, ys = axis_starts(w), axis_starts(h)
+    tile_count = len(xs) * len(ys)
+    done = 0
+    for y in ys:
+        for x in xs:
+            if progress:
+                progress(done, tile_count)
+            done += 1
             x1,y1 = min(x+tile,w),min(y+tile,h)
             ex,ey = max(0,x-context),max(0,y-context)
             ex1,ey1 = min(w,x1+context),min(h,y1+context)
@@ -144,6 +162,8 @@ def native_refine(image, mask, width, infer):
             weight = ramp(y1-y,y,y1,h)[:,None] * ramp(x1-x,x,x1,w)[None,:] * unknown
             total[y:y1,x:x1] += np.asarray(alpha,dtype=np.float32)[sy,sx] * weight
             weights[y:y1,x:x1] += weight
+    if progress:
+        progress(tile_count, tile_count)
     if not weights.any():
         raise ValueError("No suitable native edge region. Try Fast or a narrower edge width.")
     result = np.array(original)
@@ -246,6 +266,19 @@ def serve(model_dir, work):
         socket.create_connection = offline
         socket.getaddrinfo = offline
         import gc
+        import time
+        last_progress = (None, 0.0)
+
+        def report(stage, done=None, total=None):
+            nonlocal last_progress
+            now = time.monotonic()
+            if (stage == last_progress[0] and now-last_progress[1] < 0.25
+                    and not (total is not None and done == total)):
+                return
+            last_progress=(stage,now)
+            emit(out, progress={"stage":stage,"done":done,"total":total})
+
+        report("startup")
         import torch
         import numpy as np
         from PIL import Image
@@ -261,6 +294,7 @@ def serve(model_dir, work):
             nonlocal model, processor, embeddings, original_sizes, matting_model, matting_processor
             # Reload all models on CPU; old embeddings must not cross devices.
             model = processor = embeddings = original_sizes = matting_model = matting_processor = None
+            report("fallback")
             gc.collect()
             try:
                 torch.cuda.empty_cache()
@@ -283,6 +317,7 @@ def serve(model_dir, work):
             ).eval().to(runner.device)
             model, processor = model_candidate, processor_candidate
 
+        verify_weights(model_dir / "model.safetensors", SAM_SHA256)
         runner.run(initialize, reset_models)
         with Image.open(work / "image.png") as original:
             source = original.convert("RGBA")
@@ -301,6 +336,7 @@ def serve(model_dir, work):
                 if not all((path / name).is_file() for name in (
                         "model.safetensors", "config.json", "preprocessor_config.json")):
                     raise ValueError("The offline edge-refinement model is not installed.")
+                verify_weights(path / "model.safetensors", MATTE_SHA256)
                 processor_candidate = VitMatteImageProcessor.from_pretrained(
                     str(path), local_files_only=True, trust_remote_code=False)
                 model_candidate = VitMatteForImageMatting.from_pretrained(
@@ -353,11 +389,17 @@ def serve(model_dir, work):
                     quality = request.get("quality","fast")
                     if quality not in ("fast","native"):
                         raise ValueError("Invalid refinement quality.")
-                    refine = native_refine if quality == "native" else refine_edges
+                    report("refine")
                     with Image.open(work / f"mask-{index}.png") as raw:
-                        result = runner.run(lambda: refine(image, raw, width, infer_alpha), reset_models)
+                        def refine_request():
+                            if quality == "native":
+                                return native_refine(image, raw, width, infer_alpha,
+                                                     lambda done,total: report("tiles",done,total))
+                            return refine_edges(image, raw, width, infer_alpha)
+                        result = runner.run(refine_request, reset_models)
                     result.save(work / "refined.png")
                     corrected = False
+                    report("colors")
                     try:
                         remove_halos(source, result).save(work / "corrected.png")
                         corrected = True
@@ -373,6 +415,7 @@ def serve(model_dir, work):
                        or not 0 <= p[0] < image.width or not 0 <= p[1] < image.height
                        or p[2] not in (0, 1) for p in points):
                     raise ValueError("Invalid point coordinates.")
+                report("select")
                 masks = runner.run(lambda: select(points), reset_models)
                 for index, mask in enumerate(masks):
                     mask.save(work / f"mask-{index}.png")

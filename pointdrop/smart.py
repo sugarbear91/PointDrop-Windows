@@ -32,18 +32,21 @@ def apply_mask(image, mask):
 
 
 def pack_paths(profile):
-    root = Path(profile).parent / "SmartSelect"
-    # Portable runtime first; a developer-created venv is also supported.
-    python = root / "runtime" / "python.exe"
-    if not python.is_file():
-        python = root / "runtime" / "Scripts" / "python.exe"
-    model = root / "model"
-    if (not python.is_file() or not (model / "model.safetensors").is_file()
-            or not (model / "config.json").is_file()
-            or not (model / "preprocessor_config.json").is_file()):
-        raise ValueError("Smart Select AI pack is missing. See the bundled Smart Select guide. "
-                         "You can keep editing manually without internet.")
-    return python, model
+    # A user-installed GPU pack may override the bundled CPU edition.
+    # Never search PATH or fetch missing files from the internet.
+    roots = [Path(profile).parent / "SmartSelect"]
+    if getattr(sys, "frozen", False):
+        roots.append(Path(sys.executable).parent / "SmartSelect")
+    for root in roots:
+        python = root / "runtime" / "python.exe"
+        if not python.is_file():
+            python = root / "runtime" / "Scripts" / "python.exe"
+        model = root / "model"
+        if (python.is_file() and all((model / name).is_file() for name in (
+                "model.safetensors", "config.json", "preprocessor_config.json"))):
+            return python, model
+    raise ValueError("Smart Select AI pack is missing. See the bundled Smart Select guide. "
+                     "You can keep editing manually without internet.")
 
 
 class LocalSession:
@@ -53,6 +56,7 @@ class LocalSession:
         self.directory = Path(self.temp.name)
         self.process = None
         self.backend = "Detecting…"
+        self.on_progress = lambda event: None
         try:
             image.save(self.directory / "image.png")
             env = dict(os.environ, HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1",
@@ -66,7 +70,7 @@ class LocalSession:
                 ctypes.windll.kernel32.SetDllDirectoryW(None)
             try:
                 self.process = subprocess.Popen(
-                    [str(python), "-I", "-u", str(Path(__file__).with_name("smart_worker.py")),
+                    [str(python), "-I", "-B", "-u", str(Path(__file__).with_name("smart_worker.py")),
                      str(model), str(self.directory)],
                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                     text=True, encoding="utf-8", cwd=self.directory, env=env,
@@ -79,17 +83,28 @@ class LocalSession:
             raise
 
     def _response(self):
-        line = self.process.stdout.readline(8192)
-        if not line:
-            raise RuntimeError("The AI worker stopped. Check the installed pack or available RAM.")
-        data = json.loads(line)
-        if data.get("device") == "cuda":
-            self.backend = "NVIDIA GPU (CUDA)"
-        elif data.get("device") == "cpu":
-            self.backend = "CPU (GPU fallback)" if data.get("fallback") else "CPU"
-        if "error" in data:
-            raise RuntimeError(data["error"])
-        return data
+        while True:
+            line = self.process.stdout.readline(8192)
+            if not line:
+                raise RuntimeError("The AI worker stopped. Check the installed pack or available RAM.")
+            data = json.loads(line)
+            if data.get("device") == "cuda":
+                self.backend = "NVIDIA GPU (CUDA)"
+            elif data.get("device") == "cpu":
+                self.backend = "CPU (GPU fallback)" if data.get("fallback") else "CPU"
+            if "error" in data:
+                raise RuntimeError(data["error"])
+            if "progress" in data:
+                event = data["progress"]
+                if isinstance(event, dict) and event.get("stage") in (
+                        "startup", "select", "refine", "tiles", "colors", "fallback"):
+                    done, total = event.get("done"), event.get("total")
+                    if (done is None and total is None) or (
+                            type(done) is int and type(total) is int and 0 <= done <= total <= 100000
+                            and total > 0):
+                        self.on_progress(event)
+                continue
+            return data
 
     def ready(self):
         if self._response().get("ready") is not True:

@@ -2,7 +2,13 @@
 
 Point Drop's existing manual editing works without an AI pack. The optional Smart Select CPU and NVIDIA CUDA packs use pinned Meta SAM 2.1 Base Plus and ViTMatte Small (Composition-1k) safetensors models via Transformers and PyTorch. Model inference is local, with offline flags set before imports and explicit network connections blocked in the worker. Point Drop never downloads a model or sends an image to a server. Building the AI pack is the only step that requires internet.
 
-## Build or install a pack
+## Beta 5 bundled offline installer
+
+The lightweight editor remains available. The **full offline candidate** includes the CPU runtime and both AI models in the installer data. Download the entire candidate artifact, extract the ZIP, keep its Setup.exe and all numbered .bin files together, and run Setup.exe. The numbered files are not separate installers. The split format keeps individual files below common distribution size limits. After installation, Smart Select finds the bundled runtime in the Point Drop application directory without needing a separate Python or model download. Keep sufficient disk space for the download and installation. An existing complete user-installed AI pack (such as the optional NVIDIA pack) takes precedence. Uninstall removes bundled application files while preserving the separately stored user cursor library.
+
+The automated candidate check installs the bundled edition, runs actual inference through the frozen PointDrop application with Python removed from PATH, verifies reinstall and uninstallation, and produces SHA-256 checksums for every setup part. It is not a public release or a claim that code signing, license review, GPU testing and physical-machine testing have finished.
+
+## Build or install a separate pack
 
 The build is for Windows x64 with Python 3.12 and pip available. From a checked-out, reviewed Point Drop source tree run:
 
@@ -18,9 +24,9 @@ For the optional CUDA 12.8 candidate, build instead with:
 
 This downloads the official signed Python embeddable runtime, pinned primary runtime dependencies and both pinned model checkpoints from their model repositories. It tests actual inference of both models on a synthetic picture with offline mode and Python socket connection blocking in the inference process (not an OS firewall). The build may use several GB of temporary storage and takes time on slower connections. The CUDA variant is substantially larger; download only one variant and do not mix the two runtimes.
 
-For a test build, the Offline Smart Select model workflow provides a downloadable candidate artifact after the smoke test passes. Download and extract the artifact on the test machine; then put its contents into the folder below. Artifacts expire after seven days. The pack is not an installer and is not required for manual editing.
+For a test build, the Offline Smart Select model workflow provides the bundled CPU installer and the experimental standalone CUDA candidate after their checks pass. Artifacts expire after seven days. The standalone pack is not an installer and is not required for manual editing.
 
-The package is a development candidate until Windows tests and full transitive dependency lock and dependency/model redistribution review are completed. Do not redistribute an unreviewed pack as an official release. Use only a trusted build, verify the supplied checksums and retain all dependency and model notices.
+The builder resolves the official PyTorch wheels directly from their selected index, and resolves other dependencies using PyPI. It records exact resolved versions, origins and available wheel hashes in dependency-report.json. Each model checkpoint is pinned to a revision and a published SHA-256 digest; the worker checks the digest before loading weights. This prevents accidental corruption or unexpected checkpoint substitution, not arbitrary tampering with user-writable source/runtime files. A complete transitive dependency lock, vulnerability and redistribution-license review, physical-device testing and installer signing are still release gates. Do not redistribute an unreviewed pack as an official release. Use only a trusted build, verify the supplied checksums and retain all dependency and model notices.
 
 On your Windows test machine, quit Point Drop. Copy the completed pack folder to:
 
@@ -32,7 +38,7 @@ The folder must contain `runtime\python.exe`, `model\model.safetensors` and `mat
 
 ## Use the tool
 
-Open an image in Create and click Smart Select. Wait for the local model to load. Click a subject with Keep selected. Add Keep and Remove clicks to refine the same image. Switch masks to compare up to three options and turn on Preview cutout to see transparency. Apply changes only after reviewing the selection. Cancel at any time. Apply creates one undo snapshot and preserves existing transparency and the click point. Original RGB is retained unless optional halo correction is enabled. Manual tools still work when the AI pack is absent.
+Open an image in Create and click Smart Select. Wait for the local model to load. Click a subject with Keep selected. Add Keep and Remove clicks to refine the same image. Switch masks to compare up to three options and turn on Preview cutout to see transparency. Apply changes only after reviewing the selection. Cancel at any time. Startup, selection, color processing and fallback show activity; native refinement shows actual tile counts, including tiles that need no inference (not a time-remaining estimate). Apply creates one undo snapshot and preserves existing transparency and the click point. Original RGB is retained unless optional halo correction is enabled. Manual tools still work when the AI pack is absent.
 
 ### GPU acceleration (Beta 4)
 
@@ -55,7 +61,7 @@ Choose **Native** (default) to process original pixels in overlapping tiles up t
 
 Enable **Reduce background color halos** to compare a locally estimated background-color correction. It estimates nearby background from confidently excluded opaque pixels and only modifies RGB of newly partially selected pixels that were originally opaque. Existing alpha, fully selected original color and dimensions are preserved. Correction is optional and disabled by default; uneven backgrounds, very low opacity, and complex materials can produce inaccurate colors. Toggle it off to retain original RGB. No source pixels change until Apply; Undo restores the original.
 
-The model cannot recover omitted strands far outside the chosen mask or reliably separate every translucent object. Real-photo benchmarking, GPU performance measurement and better foreground color estimation remain future work. CPU first-click latency and peak memory are not yet measured on physical Windows hardware. See the roadmap for the benchmark and release gates.
+The model cannot recover omitted strands far outside the chosen mask or reliably separate every translucent object. The Beta 5 build runs real-photo smoke/latency tests on the public-domain NASA astronaut photograph and CC0 Chelsea cat photograph using verified scikit-image fixture hashes. The separate benchmark artifact contains cutout previews and timing metrics; it is not a ground-truth accuracy benchmark. GPU performance measurement, comprehensive photo-quality evaluation and better foreground color estimation remain future work. CPU first-click latency and peak memory are not yet measured on physical Windows hardware. See the roadmap for the benchmark and release gates.
 
 Temporary image and masks are private local files in the OS temporary directory, removed when the worker closes normally. A sudden process or machine termination may leave temporary files.
 

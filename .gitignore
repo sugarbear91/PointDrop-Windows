@@ -12,3 +12,6 @@ output/
 *.pdrop*
 
 output-ai/
+
+output-ai-setup/
+photo-benchmark/

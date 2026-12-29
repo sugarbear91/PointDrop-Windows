@@ -25,7 +25,10 @@ with tempfile.TemporaryDirectory() as temp:
     print(proc.stdout)
     if proc.returncode:
         raise RuntimeError(proc.stderr[-2000:])
-    replies = [json.loads(line) for line in proc.stdout.splitlines()]
+    events = [json.loads(line) for line in proc.stdout.splitlines()]
+    assert any(e.get("progress", {}).get("stage") == "startup" for e in events), events
+    assert any(e.get("progress", {}).get("stage") == "tiles" for e in events), events
+    replies = [e for e in events if "progress" not in e]
     assert replies[0].get("ready") is True and replies[0].get("device") in ("cpu","cuda"), replies
     assert len(replies) == 5 and all(1 <= r.get("count",0) <= 3 for r in replies[1:3]), replies
     assert all(r.get("refined") is True and r.get("corrected") is True for r in replies[3:]), replies
@@ -65,7 +68,10 @@ with tempfile.TemporaryDirectory() as temp:
     print(proc.stdout)
     if proc.returncode:
         raise RuntimeError(proc.stderr[-2000:])
-    replies = [json.loads(line) for line in proc.stdout.splitlines()]
+    events = [json.loads(line) for line in proc.stdout.splitlines()]
+    assert any(e.get("progress", {}).get("stage") == "startup" for e in events), events
+    assert any(e.get("progress", {}).get("stage") == "tiles" for e in events), events
+    replies = [e for e in events if "progress" not in e]
     assert len(replies)==3 and replies[0].get("ready") is True, replies
     assert all(r.get("device") == "cpu" and r.get("fallback") is False for r in replies), replies
     assert 1 <= replies[1].get("count",0) <= 3, replies
