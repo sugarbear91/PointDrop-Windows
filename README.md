@@ -11,7 +11,7 @@ Turn a photo, a screenshot or a drawing into a mouse pointer. Cut around the sub
 
 **[Download Point Drop for Windows 11 x64](https://github.com/sugarbear91/PointDrop-Windows/releases/download/v0.1.0-beta.1/PointDrop-Windows-11-x64-0.1.0-beta.1-Setup.exe)**
 
-One installer includes the Python runtime, Tcl/Tk, Pillow, drag and drop and the native Windows helper. Run Setup as your normal user. Open **Point Drop** from Start. You can copy Setup to a USB drive for offline installation. Access to this private project requires an authorized GitHub account. The installed app works offline without an account.
+One installer includes the Python runtime, Tcl/Tk, Pillow, drag and drop and the native Windows helper. Run Setup as your normal user. Open **Point Drop** from Start. You can copy Setup to a USB drive for offline installation. No GitHub account is required to download it. The installed app works offline without an account.
 
 This is an unsigned beta for Intel and AMD x64 PCs. Windows may warn about an unknown publisher. Verify the source and [download checksum](docs/TROUBLESHOOTING.md) before installing. Automated checks run on Windows Server 2025. Physical Windows 11 desktop testing is still pending.
 
@@ -38,3 +38,7 @@ This is an unsigned beta for Intel and AMD x64 PCs. Windows may warn about an un
 - [How it works](docs/ARCHITECTURE.md) and [build and release procedure](docs/RELEASING.md)
 - [Report an issue](https://github.com/sugarbear91/PointDrop-Windows/issues/new/choose) or read the [security policy](SECURITY.md)
 - [Changelog](CHANGELOG.md), [roadmap](ROADMAP.md), [contribution guide](CONTRIBUTING.md) and [community expectations](CODE_OF_CONDUCT.md)
+
+## Open source, official downloads
+
+Point Drop is free and open source under the [MIT license](LICENSE). Anyone can download or fork the project and modify their own copy. Public access does not grant permission to write to the official repository. Proposed changes are reviewed by the maintainer before acceptance. Obtain official installers from this repository's [Releases](https://github.com/sugarbear91/PointDrop-Windows/releases), not third-party forks or repackaged copies. No personal cursor collection is bundled.
