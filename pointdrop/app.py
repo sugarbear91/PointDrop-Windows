@@ -41,8 +41,18 @@ class App:
         self.project = ReactiveProject(path)
         self.session = windows.Session()
         root.title("Point Drop   •   Windows beta")
-        root.geometry("1040x670")
-        root.minsize(890, 575)
+        # Keep controls within the work area on scaled laptop displays.
+        scale = min(
+            root.winfo_fpixels("1i") / 96,
+            root.winfo_screenwidth() / 1000,
+            root.winfo_screenheight() / 750,
+        )
+        scale = max(1.0, scale)
+        root.tk.call("tk", "scaling", scale * 96 / 72)
+        root.geometry(
+            f"{min(int(1040 * scale), root.winfo_screenwidth() - 32)}x{min(int(670 * scale), root.winfo_screenheight() - 90)}"
+        )
+        root.minsize(int(890 * scale), int(575 * scale))
         self.logo = ImageTk.PhotoImage(
             core.load_image(Path(__file__).with_name("pointdrop.png")).resize((36, 36))
         )
@@ -260,7 +270,11 @@ class App:
         )
         lower = ttk.Frame(split, padding=(0, 5))
         split.add(canvas, stretch="always", minsize=115)
-        split.add(lower, stretch="never", minsize=195)
+        split.add(
+            lower,
+            stretch="never",
+            minsize=int(195 * self.root.winfo_fpixels("1i") / 96),
+        )
         info = ttk.Frame(lower)
         info.pack(side="right", padx=(6, 0))
         label(info, "Preview", "Info.TLabel")
@@ -492,7 +506,8 @@ class App:
         if msg.askyesno(
             "Delete cursor", "Remove this saved cursor and its role assignments?"
         ):
-            self.stop()
+            if self.session.proc:
+                self.stop()
             self.lib.delete(k)
             if self.editor.key == k:
                 self.editor.key = None
@@ -755,7 +770,14 @@ class App:
         button(
             p,
             "Read offline guide",
-            lambda: os.startfile(Path(sys.executable).parent / "Guide.txt"),
+            lambda: os.startfile(
+                (
+                    Path(sys.executable).parent
+                    if getattr(sys, "frozen", False)
+                    else Path(__file__).resolve().parents[1] / "docs"
+                )
+                / "Guide.txt"
+            ),
         ).pack(anchor="w")
         label(
             p,

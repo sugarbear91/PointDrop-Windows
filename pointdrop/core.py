@@ -331,7 +331,10 @@ class Library:
                     "The saved cursor library contains invalid cursor metadata; it has not been reset."
                 )
             meta.setdefault("favorite", False)
-        if any(not isinstance(key, str) for key in self.data["roles"].values()):
+        if any(
+            not isinstance(key, str) or key not in self.data["items"]
+            for key in self.data["roles"].values()
+        ):
             raise ValueError(
                 "The saved cursor library contains invalid role assignments; it has not been reset."
             )

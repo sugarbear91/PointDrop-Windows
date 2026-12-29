@@ -1,1 +1,69 @@
-Point Drop for Windows 11 | Open a picture, place the click point and save. Choose a cursor in Cursor roles and apply. Restore Windows or exit to undo system changes.
+POINT DROP  |  Windows 11 x64  |  Beta 1
+
+GET STARTED
+Run the Setup.exe from the Windows repository. The installer contains the
+runtime and libraries. After installation, open Point Drop from Start. Your
+library starts empty. Existing collections survive reinstall and uninstall.
+
+MAKE YOUR FIRST CURSOR
+1. Open a photo, drag it into the window or paste with Ctrl+V. A clear
+   silhouette works best. For a pet photo, crop close around the face.
+2. Select Crop and drag a rectangle. Rotate turns the image clockwise.
+   Drag the divider to give yourself more drawing space.
+3. Choose Outline. Click around the subject, then Finish outline. Undo a
+   misplaced point with right-click. Use Erase to clean the edges and
+   Trim to remove transparent margins. Checkered areas are transparent.
+4. Use Ctrl+wheel to zoom under the mouse, middle drag to pan, Fit to reset.
+   The brush slider changes the on-screen diameter. Zoom in for finer edits.
+5. Choose the output size. The enlarged view uses the master image.
+   Click the preview to see the rendered cursor at actual pixels on two
+   backgrounds. Small detail sharpens output through 64 pixels.
+6. Select Click point and click the tip that should register a mouse click.
+   The yellow cross marks it. Recheck it after rotating or cropping.
+7. Enter a name, then Save. In Cursor roles, choose the saved cursor for
+   Normal and click Apply roles. Minimize Point Drop to keep it active.
+
+MY CURSORS
+Double-click to edit. Save updates the existing revision and keeps its
+assignments. Save copy makes a separate item. Favorite sorts it first.
+Export .cur from Create for the Windows pointer control panel. To move
+editable cursors, use My cursors > Export cursor (.pdrop) or Export
+collection (.pdropset). Copy the file to another machine and choose Import.
+A collection includes saved role choices. Existing assignments take priority.
+Importing does not turn on the cursors. Linux Grab, Grabbing and Copy roles
+have no direct Windows equivalent and are ignored by the Windows engine.
+
+RAT WHEN RELEASED, CAT WHEN HELD
+1. Save a rat and a cat. Choose 48 px for the rat to start.
+2. In Reactive, choose the rat under Released. Under Held choose the cat,
+   then Use only this. The list below should show exactly one cat frame.
+3. Select Normal. Add Link and Text if you want the same pair on those
+   roles. Choose Start reactive. Hold the left mouse button, then release.
+4. For a sequence, append images or a GIF. Adjust frame order, delay or
+   playback speed. Changes take effect the next time you start.
+5. Export animation (.pdropanime) separately from your cursor collection.
+   Importing another animation replaces the current sequence after confirmation.
+
+RESTORE AND RECOVER
+Use Restore Windows or exit the editor to reload the saved Windows scheme.
+Stop also ends the static assignments for this session. Reopen Point Drop
+and choose Apply roles or Start reactive to resume. No automatic startup.
+If both processes fail, close Point Drop, then open Restore Windows pointers
+in Start. You can also press Win+R, type main.cpl, open Pointers, select
+the desired scheme and Apply. Windows applications with custom pointers
+can ignore a system role. Very brief clicks can be missed. Windows may
+scale large pointers differently across displays.
+
+LIMITS AND PRIVACY
+Images up to 20 megapixels. Master images fit within 1600 x 1600.
+Render sizes 16-256 px. Reactive idle up to 96 px, 1-32 held frames,
+25-2000 ms per frame and up to four roles. The physical left button
+is sampled only in reactive mode. No keyboard logging, uploads or sign-in.
+Saved artwork is in %LOCALAPPDATA%\PointDrop\Library. Export backups
+before changing computers. Shared packages include editable images.
+Remove Point Drop via Settings > Apps > Installed apps.
+
+SHORTCUTS
+Ctrl+O   Open        Ctrl+V   Paste       Ctrl+S   Save
+Ctrl+Z   Undo        Right-click on the canvas   Undo
+Ctrl+wheel   Zoom    Middle drag   Pan

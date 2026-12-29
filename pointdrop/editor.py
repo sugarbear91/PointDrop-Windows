@@ -37,6 +37,7 @@ class Editor:
         self.spot = (0, 0)
         self.view = Viewport()
         self.points = []
+        self.name.trace_add("write", self.change_detail)
         self.stroke = self.start = self.pan = None
         self.dirty = False
         self.pending = None

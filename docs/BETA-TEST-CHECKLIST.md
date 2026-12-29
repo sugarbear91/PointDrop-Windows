@@ -1,0 +1,17 @@
+# Windows 11 acceptance checklist
+
+Record the build, Windows version, processor type, display scaling and result for each section. Automated Windows Server results do not complete these desktop tests.
+
+- [ ] On a clean x64 Windows 11 account without Python, copy Setup from USB, disconnect and install. Confirm Start menu entries and an empty collection.
+- [ ] Try dark and light mode at 100%, 125% and 150% display scaling. Resize the window and editor divider. Verify all controls are reachable.
+- [ ] Drop a JPEG, paste a screenshot, open a transparent PNG and use a path containing spaces and non-ASCII characters.
+- [ ] Crop, rotate, zoom, pan and erase. Check the brush ring. Draw an outline, undo one point, finish, then undo the cutout. Try 40 edits.
+- [ ] Verify actual-size previews and edge click targets at 16, 24, 32, 48, 96 and 256 px. Test large pointers at monitor boundaries.
+- [ ] Save, edit in place, confirm the revision, duplicate, favorite, rename and delete. Verify assignments survive edits.
+- [ ] Apply Normal, Link, Text and Move separately. Clear one and reapply. Try Notepad, Explorer and a browser. Restore the original Windows scheme.
+- [ ] Test rat released and cat held. Add a GIF and try multiple roles, quick clicks, long presses and a drag across windows.
+- [ ] Minimize, restore, exit, reopen and restart the computer. Activation should require a manual action.
+- [ ] Export a CUR. Round-trip a .pdrop, .pdropset and .pdropanime with Linux. Confirm imports never auto-activate.
+- [ ] Reinstall and uninstall. Verify the library survives and no helper remains after normal exit.
+
+For errors include steps, expected behavior and actual behavior. Use a disposable test image. Follow SECURITY.md for sensitive issues.

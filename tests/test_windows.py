@@ -146,3 +146,60 @@ class WindowsTests(unittest.TestCase):
         finally:
             s.stop()
             w.restore()
+
+    def test_animation_gif(self):
+        path = self.root / "held.gif"
+        self.im.save(
+            path,
+            save_all=True,
+            append_images=[Image.new("RGBA", (24, 24), "white")],
+            duration=150,
+        )
+        self.project.clear()
+        self.assertEqual(self.project.add_gif(path), 2)
+        self.project.set_speed(150)
+        self.assertEqual(self.project.render(self.lib)[1][1][2], 100)
+        self.assertEqual(self.project.move(0, 1), 1)
+        self.project.remove(1)
+        self.assertEqual(len(self.project.data["frames"]), 1)
+
+    def test_unknown_profile_id(self):
+        self.lib.data["roles"]["Text"] = "../missing"
+        self.lib.save()
+        with self.assertRaises(ValueError):
+            c.Library(self.lib.path)
+
+    def test_image_metadata(self):
+        self.im.info["comment"] = "private"
+        self.assertNotIn(b"private", c.png_bytes(self.im))
+
+    def test_keep_existing_assignments(self):
+        pack = self.root / "set.pdropset"
+        self.lib.export(pack)
+        self.lib.import_pack(pack)
+        self.assertEqual(self.lib.data["roles"]["Normal"], self.key)
+
+    def test_role_limit(self):
+        with self.assertRaises(ValueError):
+            self.project.set_roles(list(w.ROLES)[:5])
+
+    def test_render_limit(self):
+        self.lib.update(self.key, "big", c.canvas_image(self.im, 128), (0, 0), self.im)
+        with self.assertRaises(ValueError):
+            self.project.render(self.lib)
+
+    @unittest.skipUnless(
+        os.environ.get("POINTDROP_CI_DESKTOP") == "1" and sys.platform == "win32",
+        "Disposable Windows runner only",
+    )
+    def test_all_roles(self):
+        s = w.Session()
+        try:
+            for role in w.ROLES:
+                self.lib.assign(role, self.key)
+            self.project.set_roles(["Normal", "Text", "Link", "Move"])
+            s.start(self.lib, self.project)
+            self.assertIsNone(s.proc.poll())
+        finally:
+            s.stop()
+            w.restore()

@@ -63,6 +63,13 @@ static int display(int frame, int initial) {
     return 1;
 }
 
+static int select_frame(int current, int down, ULONGLONG now, ULONGLONG due) {
+    if (!down) return -1;
+    if (current<0) return 0;
+    if (nframes>1 && now>=due) return (current+1)%nframes;
+    return current;
+}
+
 static int restore(void) {
     return SystemParametersInfoW(SPI_SETCURSORS,0,NULL,0) ? 0 : 5;
 }
@@ -87,8 +94,7 @@ int wmain(int argc, wchar_t **argv) {
         if (nframes) {
             int down=(GetAsyncKeyState(VK_LBUTTON)&0x8000)!=0;
             ULONGLONG now=GetTickCount64();
-            int next=down ? (current<0 ? 0 : current) : -1;
-            if (down && current>=0 && nframes>1 && now>=due) next=(current+1)%nframes;
+            int next=select_frame(current,down,now,due);
             if (next!=current) {
                 ok=display(next,0);
                 if(next>=0) due=now+(ULONGLONG)delays[next];

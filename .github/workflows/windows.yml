@@ -37,3 +37,33 @@ jobs:
           path: output/*
           if-no-files-found: error
           retention-days: 14
+  beta:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release Windows v0.1.0-beta.1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Verify tested installer and publish prerelease
+        shell: bash
+        env:
+          GH_REPO: "${{ github.repository }}"
+          GH_TOKEN: "${{ github.token }}"
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --name pointdrop-windows-x64 --dir assets
+          cd assets
+          setup=PointDrop-Windows-11-x64-0.1.0-beta.1-Setup.exe
+          test -s "$setup"
+          grep -Fx "Source commit: $GITHUB_SHA" <(tr -d '\r' < BUILDINFO.txt)
+          sha256sum -c SHA256SUMS.txt
+          sha256sum "$setup"
+          stat -c '%s bytes' "$setup"
+          gh api "repos/$GH_REPO/contents/docs/BETA-NOTES.md?ref=$GITHUB_SHA" -H 'Accept: application/vnd.github.raw+json' > notes.md
+          grep -F "$setup" notes.md
+          tag=v0.1.0-beta.1
+          if gh release view "$tag" > /dev/null 2>&1; then exit 1; fi
+          gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "Point Drop for Windows 11 x64 · Beta 1" --notes-file notes.md "$setup" SHA256SUMS.txt BUILDINFO.txt
+          gh release view "$tag" --json isDraft,isPrerelease,assets,url,targetCommitish

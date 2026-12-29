@@ -51,4 +51,23 @@ def exercise(root, path):
     app.toggle()
     app.session.start(app.lib, app.project, check=True)
     assert not errors, errors
+    app.show("Create")
+    root.update()
+    editor.mode.set("Outline")
+    editor.points = [(5, 5), (100, 7), (100, 150), (7, 150)]
+    editor.undo()
+    assert len(editor.points) == 3
+    editor.finish()
+    editor.undo()
+    assert editor.image.size == (300, 420)
+    editor.trim()
+    editor.undo()
+    editor.mode.set("Crop")
+    editor.press(event)
+    editor.release(SimpleNamespace(x=event.x + 30, y=event.y + 30))
+    assert editor.image.width < 300
+    editor.undo()
+    editor.dirty = False
+    root.update()
+    assert not errors, errors
     app.close()
