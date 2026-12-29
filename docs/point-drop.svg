@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="180" viewBox="0 0 1000 180" role="img">
+<title>Point Drop for Windows 11 · x64</title>
+<defs>
+<linearGradient id="sky" x2="1" y2="0.5"><stop stop-color="#11182c"/><stop offset="1" stop-color="#233659"/></linearGradient>
+<pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="10" cy="10" r="1.5" fill="#ffffff" opacity=".17"/></pattern>
+</defs>
+<rect width="1000" height="180" rx="18" fill="url(#sky)"/>
+<rect x="470" width="520" height="180" fill="url(#grid)"/>
+<g font-family="DejaVu Sans, sans-serif">
+<text x="44" y="86" font-size="62" letter-spacing="-2" font-weight="bold" fill="#fff">Point Drop</text>
+<text x="48" y="133" font-size="24" fill="#69caff">Windows 11 · x64</text></g>
+<path d="M518 123 Q613 13 703 102 T893 63" fill="none" stroke="#69caff" stroke-width="3" stroke-dasharray="6 9"/>
+<g stroke-linejoin="round" stroke-width="5" stroke="#11182c">
+<path fill="white" d="M556 58l63 36-29 5 16 31-15 7-15-31-20 23Z"/>
+<path fill="#69caff" d="M685 55l13 36 39 2-30 24 10 38-32-22-33 22 11-38-31-24 39-2Z"/>
+<path fill="#69caff" d="M817 45l86 49-40 7 20 38-21 11-19-40-26 30Z"/>
+</g>
+<g stroke="#69caff" stroke-width="5" stroke-linecap="round"><path d="M792 47l-21 5m31-20-15-14m35 11 5-15"/></g>
+</svg>

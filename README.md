@@ -1,15 +1,12 @@
-# Point Drop for Windows 11
+![Point Drop for Windows 11](docs/point-drop.svg)
 
-<img src="pointdrop/pointdrop.png" width="84" alt="Point Drop">
+[Linux](https://github.com/sugarbear91/PointDrop)  ·  **Windows**  ·  [Mac](https://github.com/sugarbear91/PointDrop-macOS)  ·  [User guide](docs/Guide.txt)  ·  [Report a bug](https://github.com/sugarbear91/PointDrop-Windows/issues/new/choose)  ·  [Security](SECURITY.md)
 
-Turn a photo, a screenshot or a drawing into a mouse pointer. Cut around the subject, choose the exact click point and try it across Windows. Switch to a second image or play a sequence while you hold the left mouse button.
+Turn a photo or drawing into a Windows pointer. Set the exact click point, animate a held click and export a Windows cursor file.
 
-[![Windows build and install tests](https://github.com/sugarbear91/PointDrop-Windows/actions/workflows/windows.yml/badge.svg)](https://github.com/sugarbear91/PointDrop-Windows/actions/workflows/windows.yml)
-[MIT license](LICENSE) · [Guide](docs/Guide.txt) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Linux edition](https://github.com/sugarbear91/PointDrop)
+## [Download Point Drop for Windows 11 x64 (.exe)](https://github.com/sugarbear91/PointDrop-Windows/releases/download/v0.1.0-beta.1/PointDrop-Windows-11-x64-0.1.0-beta.1-Setup.exe)
 
-## Install the Windows beta
-
-**[Download Point Drop for Windows 11 x64](https://github.com/sugarbear91/PointDrop-Windows/releases/download/v0.1.0-beta.1/PointDrop-Windows-11-x64-0.1.0-beta.1-Setup.exe)**
+v0.1.0-beta.1 · Beta · Intel and AMD · [Release notes](https://github.com/sugarbear91/PointDrop-Windows/releases/tag/v0.1.0-beta.1) · [SHA-256 checksums](https://github.com/sugarbear91/PointDrop-Windows/releases/download/v0.1.0-beta.1/SHA256SUMS.txt)
 
 One installer includes the Python runtime, Tcl/Tk, Pillow, drag and drop and the native Windows helper. Run Setup as your normal user. Open **Point Drop** from Start. You can copy Setup to a USB drive for offline installation. No GitHub account is required to download it. The installed app works offline without an account.
 
@@ -34,7 +31,19 @@ Future official builds will include GitHub-signed build provenance. See [signatu
 
 **Limits.** Windows supplies 13 supported roles. App-specific cursors, secure desktops and some web content can ignore changes. Reactive mode samples the physical left button. Very short clicks may be missed. High-DPI rendering and oversized cursors need real-device testing. Changes last for the current Point Drop session. Saved artwork and assignments survive restart.
 
+## Share a cursor
+
+| File | What travels with it |
+| --- | --- |
+| `.pdrop` | One editable cursor and its click point |
+| `.pdropset` | A collection of cursors and role assignments |
+| `.pdropanime` | Released artwork, held frames and playback settings |
+
+Export the package, move it to the other computer and import it in Point Drop. Check the assignments before applying them. Supported pointer shapes vary by platform.
+
 ## For testers and developers
+
+[![Build checks](https://github.com/sugarbear91/PointDrop-Windows/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/sugarbear91/PointDrop-Windows/actions/workflows/windows.yml) · [MIT license](LICENSE)
 
 - [Offline guide](docs/Guide.txt) and [beta acceptance checklist](docs/BETA-TEST-CHECKLIST.md)
 - [How it works](docs/ARCHITECTURE.md) and [build and release procedure](docs/RELEASING.md)
@@ -44,4 +53,3 @@ Future official builds will include GitHub-signed build provenance. See [signatu
 ## Open source, official downloads
 
 Point Drop is free and open source under the [MIT license](LICENSE). Anyone can download or fork the project and modify their own copy. Public access does not grant permission to write to the official repository. Proposed changes are reviewed by the maintainer before acceptance. Obtain official installers from this repository's [Releases](https://github.com/sugarbear91/PointDrop-Windows/releases), not third-party forks or repackaged copies. No personal cursor collection is bundled.
-
