@@ -4,7 +4,7 @@ import threading
 import tkinter as tk
 from tkinter import ttk, messagebox
 from PIL import Image, ImageTk
-from .smart import LocalSession, apply_mask, pack_paths, MAX_POINTS
+from .smart import LocalSession, apply_mask, pack_paths, MAX_POINTS, matting_available, EDGE_WIDTHS
 
 
 class SmartDialog:
@@ -28,6 +28,10 @@ class SmartDialog:
         self.preview = tk.BooleanVar(value=False)
         self.points = []
         self.masks = []
+        self.refined = {}
+        self.matting = matting_available(model)
+        self.show_refined = tk.BooleanVar(value=True)
+        self.edge_width = tk.StringVar(value="Normal")
         self.index = 0
         self.busy = True
         self.closed = False
@@ -44,6 +48,19 @@ class SmartDialog:
         self.next.pack(side="left", padx=5)
         self.reset = ttk.Button(toolbar, text="Reset", command=self.clear)
         self.reset.pack(side="left")
+        edges = ttk.Frame(self.window, padding=(8, 0, 8, 8))
+        edges.pack(fill="x")
+        ttk.Label(edges, text="Edge refinement:").pack(side="left")
+        self.width_menu = ttk.Combobox(edges, textvariable=self.edge_width,
+                                      values=("Narrow", "Normal", "Wide"), width=9, state="readonly")
+        self.width_menu.pack(side="left", padx=5)
+        self.refine_button = ttk.Button(edges, text="Refine edges", command=self.refine)
+        self.refine_button.pack(side="left")
+        self.refined_toggle = ttk.Checkbutton(edges, text="Show refined edges",
+                                             variable=self.show_refined, command=self.draw)
+        self.refined_toggle.pack(side="left", padx=5)
+        if not self.matting:
+            ttk.Label(edges, text="Requires updated offline AI pack").pack(side="left")
         self.canvas = tk.Canvas(self.window, bg="#26323d", highlightthickness=0)
         self.canvas.pack(fill="both", expand=True, padx=8)
         self.canvas.bind("<Configure>", lambda _: self.draw())
@@ -69,10 +86,17 @@ class SmartDialog:
                 with_session.ready()
                 self.events.put(("ready", None))
                 while not self.cancelled.is_set():
-                    points = self.commands.get()
-                    if points is None or self.cancelled.is_set():
+                    request = self.commands.get()
+                    if request is None or self.cancelled.is_set():
                         return
-                    self.events.put(("mask", with_session.predict(points)))
+                    operation, payload = request
+                    if operation == "refine":
+                        try:
+                            self.events.put(("refined", (payload[0], with_session.refine(*payload))))
+                        except Exception as exc:
+                            self.events.put(("refine-error", str(exc)))
+                    else:
+                        self.events.put(("mask", with_session.predict(payload)))
             finally:
                 with_session.close()
         except Exception as exc:
@@ -82,6 +106,23 @@ class SmartDialog:
         self.apply.state(["!disabled"] if self.masks and not self.busy else ["disabled"])
         self.next.state(["!disabled"] if len(self.masks) > 1 and not self.busy else ["disabled"])
         self.reset.state(["disabled"] if self.busy else ["!disabled"])
+        self.refine_button.state(["!disabled"] if self.matting and self.masks and not self.busy else ["disabled"])
+        self.refined_toggle.state(["!disabled"] if self.index in self.refined and not self.busy else ["disabled"])
+        self.width_menu.configure(state="readonly" if self.matting and not self.busy else "disabled")
+
+    def current_mask(self):
+        if self.show_refined.get() and self.index in self.refined:
+            return self.refined[self.index]
+        return self.masks[self.index]
+
+    def refine(self):
+        if self.busy or not self.masks or not self.matting:
+            return
+        widths = dict(zip(("Narrow", "Normal", "Wide"), EDGE_WIDTHS))
+        self.busy = True
+        self.status.set("Refining fine edges locally… This may take a while.")
+        self.commands.put_nowait(("refine", (self.index, widths[self.edge_width.get()])))
+        self.controls()
 
     def draw(self):
         c = self.canvas
@@ -94,7 +135,7 @@ class SmartDialog:
         self.geometry = x, y, w, h
         picture = self.source.copy()
         if self.masks:
-            mask = self.masks[self.index]
+            mask = self.current_mask()
             if self.preview.get():
                 try:
                     picture = apply_mask(picture, mask)
@@ -126,9 +167,10 @@ class SmartDialog:
         self.points.append([int((event.x-x)*self.source.width/w),
                             int((event.y-y)*self.source.height/h), int(self.add.get())])
         self.masks = []
+        self.refined.clear()
         self.busy = True
         self.status.set("Selecting locally…")
-        self.commands.put_nowait([p[:] for p in self.points])
+        self.commands.put_nowait(("select", [p[:] for p in self.points]))
         self.controls()
         self.draw()
 
@@ -144,6 +186,17 @@ class SmartDialog:
                 self.masks = value
                 self.index = 0
                 self.status.set("Review the mask or try another. Apply when ready.")
+            elif kind == "refined":
+                index, alpha = value
+                if alpha.size == self.source.size and alpha.mode == "L" and alpha.getbbox():
+                    self.refined[index] = alpha
+                    self.show_refined.set(True)
+                    self.preview.set(True)
+                    self.status.set("Refined edges ready. Toggle Show refined edges to compare.")
+                else:
+                    self.status.set("Invalid refined mask. Original mask retained.")
+            elif kind == "refine-error":
+                self.status.set("Edge refinement failed; original mask retained. " + value[:180])
             else:
                 self.status.set("Smart Select failed.")
                 messagebox.showerror("Smart Select", value, parent=self.window)
@@ -158,21 +211,25 @@ class SmartDialog:
     def clear(self):
         self.points.clear()
         self.masks = []
+        self.refined.clear()
         self.index = 0
         self.controls()
         self.draw()
 
     def cycle(self):
         self.index = (self.index+1) % len(self.masks)
+        self.controls()
         self.draw()
 
     def confirm(self):
+        if self.busy or not self.masks:
+            return
         if self.editor.image is not self.original_ref or self.editor.image.tobytes() != self.source.tobytes():
             messagebox.showwarning("Smart Select", "The source image changed. Reopen Smart Select to edit the new image.", parent=self.window)
             self.close()
             return
         try:
-            result = apply_mask(self.source, self.masks[self.index])
+            result = apply_mask(self.source, self.current_mask())
         except ValueError as exc:
             messagebox.showerror("Smart Select", str(exc), parent=self.window)
             return

@@ -21,6 +21,10 @@ class SmartGuiTests(unittest.TestCase):
                 im = Image.new("L", self.size)
                 ImageDraw.Draw(im).rectangle((0,0,9,19), fill=255)
                 return [im]
+            def refine(self, index, width):
+                im = self.predict([])[0]
+                ImageDraw.Draw(im).line((9,0,9,19), fill=127)
+                return im
             def stop(self):
                 pass
             def close(self):
@@ -39,7 +43,8 @@ class SmartGuiTests(unittest.TestCase):
                 time.sleep(.025)
             self.assertTrue(predicate())
         with patch("pointdrop.smart_dialog.pack_paths", return_value=(None,None)), \
-             patch("pointdrop.smart_dialog.LocalSession", FakeSession):
+             patch("pointdrop.smart_dialog.LocalSession", FakeSession), \
+             patch("pointdrop.smart_dialog.matting_available", return_value=True):
             dlg = SmartDialog(root, editor, None)
             wait(lambda: not dlg.busy and hasattr(dlg,"geometry"))
             x,y,w,h = dlg.geometry
@@ -53,8 +58,16 @@ class SmartGuiTests(unittest.TestCase):
             x,y,w,h = dlg.geometry
             dlg.click(SimpleNamespace(x=x+w//4,y=y+h//2))
             wait(lambda: bool(dlg.masks))
+            dlg.refine()
+            wait(lambda: bool(dlg.refined) and not dlg.busy)
+            self.assertEqual(dlg.current_mask().getpixel((9,10)),127)
+            dlg.show_refined.set(False)
+            self.assertEqual(dlg.current_mask().getpixel((9,10)),255)
+            dlg.show_refined.set(True)
+            self.assertIs(editor.image,source)
             dlg.confirm()
             self.assertEqual(len(commits),1)
+            self.assertEqual(editor.image.getpixel((9,10))[3],127)
             self.assertEqual(editor.image.getpixel((4,4))[3],255)
             self.assertEqual(editor.image.getpixel((15,4))[3],0)
             self.assertEqual(commits[0].getpixel((15,4))[3],255)

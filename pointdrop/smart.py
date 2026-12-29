@@ -8,6 +8,15 @@ from pathlib import Path
 from PIL import Image, ImageChops
 
 MAX_POINTS = 64
+EDGE_WIDTHS = (4, 12, 24)
+
+
+def matting_available(model):
+    if model is None:
+        return False
+    root = Path(model).parent / "matting"
+    return all((root / name).is_file() for name in (
+        "model.safetensors", "config.json", "preprocessor_config.json"))
 MODEL_REVISION = "b7320756a13354e7530a63935656d35b2f91a290"
 
 
@@ -92,6 +101,16 @@ class LocalSession:
             with Image.open(self.directory / f"mask-{i}.png") as im:
                 masks.append(im.convert("L"))
         return masks
+
+    def refine(self, index, width):
+        self.process.stdin.write(json.dumps({"refine": index, "width": width}) + "\n")
+        self.process.stdin.flush()
+        if self._response().get("refined") is not True:
+            raise ValueError("Invalid edge refinement response.")
+        with Image.open(self.directory / "refined.png") as im:
+            if im.mode != "L":
+                raise ValueError("Invalid edge refinement mask.")
+            return im.copy()
 
     def stop(self):
         process = self.process
