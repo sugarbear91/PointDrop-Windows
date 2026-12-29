@@ -10,9 +10,11 @@ The build is for Windows x64 with Python 3.12 and pip available. From a checked-
 .\packaging\build-smart-pack.ps1
 ```
 
-This downloads the official signed Python embeddable runtime, pinned runtime dependencies and the pinned model weights from the official model repository. It tests actual inference on a synthetic photo with network access disabled in the inference process. The build may use several GB of temporary storage and takes time on slower connections.
+This downloads the official signed Python embeddable runtime, pinned primary runtime dependencies and the pinned model weights from the official model repository. It tests actual inference on a synthetic photo with network access disabled in the inference process. The build may use several GB of temporary storage and takes time on slower connections.
 
-The package is a development candidate until Windows tests and dependency/model redistribution review are completed. Do not redistribute an unreviewed pack as an official release. Use only a trusted build, verify the supplied checksums and retain all dependency and model notices.
+For a test build, the Offline Smart Select model workflow provides a downloadable candidate artifact after the smoke test passes. Download and extract the artifact on the test machine; then put its contents into the folder below. Artifacts expire after seven days. The pack is not an installer and is not required for manual editing.
+
+The package is a development candidate until Windows tests and full transitive dependency lock and dependency/model redistribution review are completed. Do not redistribute an unreviewed pack as an official release. Use only a trusted build, verify the supplied checksums and retain all dependency and model notices.
 
 On your Windows test machine, quit Point Drop. Copy the completed pack folder to:
 

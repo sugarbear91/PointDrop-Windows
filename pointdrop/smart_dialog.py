@@ -14,6 +14,7 @@ class SmartDialog:
             raise ValueError("Finish or undo the outline before Smart Select.")
         python, model = pack_paths(profile)
         self.editor = editor
+        self.original_ref = editor.image
         self.source = editor.image.copy()
         self.window = tk.Toplevel(root)
         self.window.title("Smart Select · Offline AI")
@@ -166,6 +167,10 @@ class SmartDialog:
         self.draw()
 
     def confirm(self):
+        if self.editor.image is not self.original_ref or self.editor.image.tobytes() != self.source.tobytes():
+            messagebox.showwarning("Smart Select", "The source image changed. Reopen Smart Select to edit the new image.", parent=self.window)
+            self.close()
+            return
         try:
             result = apply_mask(self.source, self.masks[self.index])
         except ValueError as exc:

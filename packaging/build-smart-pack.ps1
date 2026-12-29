@@ -19,7 +19,8 @@ py -3.12 -m pip install --disable-pip-version-check --only-binary=:all: --target
 if ($LASTEXITCODE) { throw 'Installing CPU runtime failed' }
 & "$runtime\python.exe" -I -c "from huggingface_hub import snapshot_download; import sys; snapshot_download(repo_id='facebook/sam2.1-hiera-base-plus', revision='b7320756a13354e7530a63935656d35b2f91a290', local_dir=sys.argv[1], allow_patterns=['model.safetensors','config.json','preprocessor_config.json','processor_config.json','README.md','LICENSE*'])" "$root\model"
 if ($LASTEXITCODE) { throw 'Downloading the pinned model failed' }
-# Keep upstream model card and distribution metadata with the pack.
+# Keep upstream model card, license text, and distribution metadata with the pack.
+Invoke-WebRequest -Uri 'https://www.apache.org/licenses/LICENSE-2.0.txt' -OutFile "$root\model\LICENSE-Apache-2.0.txt"
 Copy-Item docs\SMART-SELECT.md "$root\README.md"
 Copy-Item LICENSE "$root\PointDrop-LICENSE.txt"
 Get-ChildItem "$root\model" -Force -Directory -Filter '.cache' | Remove-Item -Recurse -Force
