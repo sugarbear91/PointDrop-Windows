@@ -53,18 +53,56 @@ def exercise(root, path):
     assert not errors, errors
     app.show("Create")
     root.update()
-    editor.mode.set("Outline")
-    editor.points = [(5, 5), (100, 7), (100, 150), (7, 150)]
+    # Exercise the actual outline UI: clicking, rubber-band motion, undoing
+    # a point, applying both operations and preserving the source until Apply.
+    assert not app.create_split.tk.getboolean(app.create_split.cget("opaqueresize"))
+    editor.mode.set("Cut out to remove")
+    root.update()
+    editor.fit()
+    root.update()
+    x, y, w, h, iw, ih = editor.geometry()
+    def click_at(a, b):
+        return SimpleNamespace(x=x+(a+.5)*w/iw,y=y+(b+.5)*h/ih)
+    original = editor.image.tobytes()
+    hotspot = editor.spot
+    editor.press(click_at(10,10))
+    editor.motion(click_at(90,10))
+    assert editor.c.find_withtag("outline-guide"), "Missing live connecting line"
+    editor.press(click_at(90,10))
+    editor.press(click_at(90,90))
+    editor.press(click_at(10,90))
+    assert editor.image.tobytes() == original
+    assert editor.c.find_withtag("outline")
     editor.undo()
     assert len(editor.points) == 3
+    editor.press(click_at(10,90))
     editor.finish()
+    assert editor.image.getpixel((50,50))[3] == 0
+    assert editor.image.getpixel((150,150))[3] == 255
+    assert editor.image.size == (300,420) and editor.spot == hotspot
     editor.undo()
-    assert editor.image.size == (300, 420)
+    assert editor.image.tobytes() == original
+    editor.mode.set("Cut out to keep")
+    editor.points = [(10,10),(90,10),(90,90),(10,90)]
+    editor.finish()
+    assert editor.image.size == (81,81)
+    editor.undo()
+    assert editor.image.tobytes() == original
+    root.update()
+    # Resize the sash: cursor preview must not be regenerated for geometry only.
+    old_preview = editor.small
+    sx, sy = app.create_split.sash_coord(0)
+    app.create_split.sash_place(0,sx,max(120,sy-40))
+    root.update()
+    assert editor.small is old_preview
     editor.trim()
     editor.undo()
     editor.mode.set("Crop")
+    root.update()
+    gx,gy,gw,gh,*_ = editor.geometry()
+    event = SimpleNamespace(x=gx+gw*.3,y=gy+gh*.3)
     editor.press(event)
-    editor.release(SimpleNamespace(x=event.x + 30, y=event.y + 30))
+    editor.release(SimpleNamespace(x=gx+gw*.7,y=gy+gh*.7))
     assert editor.image.width < 300
     editor.undo()
     editor.dirty = False

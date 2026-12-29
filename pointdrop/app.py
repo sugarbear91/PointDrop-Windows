@@ -7,7 +7,7 @@ from tkinterdnd2 import DND_FILES
 from PIL import Image, ImageTk, ImageGrab
 from . import core, windows, portable, __version__
 from .reactive import ReactiveProject
-from .editor import Editor
+from .editor import Editor, CUTOUT_MODES
 from .profile import DATA
 
 
@@ -263,8 +263,10 @@ class App:
             bg="#627b94",
             borderwidth=0,
             showhandle=True,
+            opaqueresize=False,
         )
         split.pack(fill="both", expand=True)
+        self.create_split = split
         canvas = tk.Canvas(
             split, width=300, height=270, bg="#151b25", highlightthickness=0
         )
@@ -273,7 +275,7 @@ class App:
         split.add(
             lower,
             stretch="never",
-            minsize=int(195 * self.root.winfo_fpixels("1i") / 96),
+            minsize=int(225 * self.root.winfo_fpixels("1i") / 96),
         )
         info = ttk.Frame(lower)
         info.pack(side="right", padx=(6, 0))
@@ -286,11 +288,26 @@ class App:
         panel.pack(fill="both", expand=True)
         tools = ttk.Frame(panel)
         tools.pack(fill="x", pady=4)
-        for name in ["Click point", "Crop", "Erase", "Outline"]:
+        for name in ["Click point", "Crop", "Erase"]:
             ttk.Radiobutton(tools, text=name, variable=e.mode, value=name).pack(
                 side="left", padx=(0, 10)
             )
-        button(tools, "Finish outline", e.finish).pack(side="left")
+        cutouts = ttk.Frame(panel)
+        cutouts.pack(fill="x", pady=(0, 4))
+        for name in CUTOUT_MODES:
+            ttk.Radiobutton(cutouts, text=name, variable=e.mode, value=name).pack(
+                side="left", padx=(0, 8)
+            )
+        apply = button(cutouts, "Apply", e.finish)
+        apply.pack(side="left", padx=(0, 4))
+        clear = button(cutouts, "Clear", e.clear_outline)
+        clear.pack(side="left")
+        def update_cutout_buttons(*_):
+            state = "normal" if e.mode.get() in CUTOUT_MODES else "disabled"
+            apply.configure(state=state)
+            clear.configure(state=state)
+        e.mode.trace_add("write", update_cutout_buttons)
+        update_cutout_buttons()
         r = row(panel, ("Rotate", e.rotate), ("Trim", e.trim), ("Auto point", e.auto))
         ttk.Label(r, text="Brush").pack(side="left", padx=5)
         tk.Scale(
@@ -401,7 +418,7 @@ class App:
     def save(self, copy=False):
         e = self.editor
         if e.points:
-            raise ValueError("Finish your outline or undo the points first.")
+            raise ValueError("Apply or clear your outline first.")
         im = e.render()
         windows.cursor_bytes(im, e.spot)
         args = (e.name.get(), im, e.spot, e.image, e.detail.get())

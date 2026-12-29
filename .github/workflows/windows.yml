@@ -18,9 +18,20 @@ jobs:
         shell: pwsh
         run: |
           py -3.12 -m venv .venv
-          .\.venv\Scripts\python.exe -m pip install --only-binary=:all: -r requirements.txt
+          New-Item -ItemType Directory -Force build | Out-Null
+          .\.venv\Scripts\python.exe -m pip install --only-binary=:all: --index-url https://pypi.org/simple --report build\app-dependency-report.json -r requirements.txt
+          if ($LASTEXITCODE) { throw 'Editor dependency install failed' }
+          py -3.12 packaging\audit_dependencies.py build\app-dependency-report.json build\notices\dependency-audit
+          if ($LASTEXITCODE) { throw 'Editor dependency inventory failed' }
           .\.venv\Scripts\python.exe -c "from tkinterdnd2 import TkinterDnD; t = TkinterDnD.Tk(); t.update(); t.destroy()"
           if (!(Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { throw 'Inno Setup missing' }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: PointDrop-editor-security-report
+          path: build/notices/dependency-audit/
+          if-no-files-found: warn
+          retention-days: 14
       - name: Compile native engine
         run: .\packaging\compile.cmd
       - name: Test editor core, Win32 cursor loading and session recovery

@@ -14,7 +14,7 @@ If the values differ, discard the download. The beta lacks a publisher signature
 
 ## My cursor looks wrong
 
-- **White rectangle.** The image contains a background. Use Outline, finish the shape and erase stray pixels. Check transparency against both preview colors.
+- **White rectangle.** The image contains a background. Use Cut out to keep, click around the subject, Apply and erase stray pixels. Check transparency against both preview colors.
 - **Blurry face.** Crop tighter, enable Small detail and try 48 or 64 px. A 16 px output has only 256 pixels.
 - **Incorrect click location.** Set the click point after the last crop, then save and apply again.
 - **The wrong image stays on screen.** Use Stop. Check Released and the held frame list, select the roles again, then Start reactive. For a single held image choose Use only this.

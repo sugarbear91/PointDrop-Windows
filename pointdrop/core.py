@@ -185,16 +185,19 @@ def trim_transparency(im):
     return im.crop(bounds)
 
 
-def polygon_cutout(im, points):
-    """Keep the area inside a user-drawn outline; soften the edge slightly."""
-    if len(points) < 3:
-        raise ValueError("Click at least three points around the subject.")
+def polygon_cutout(im, points, *, keep=True):
+    """Apply a hard-edged polygon; preserve RGB and the existing alpha."""
+    if len(set(points)) < 3:
+        raise ValueError("Click at least three different outline points.")
     out = im.convert("RGBA")
-    mask = Image.new("L", out.size)
-    ImageDraw.Draw(mask).polygon(points, fill=255)
-    mask = mask.filter(ImageFilter.GaussianBlur(radius=0.65))
+    mask = Image.new("L", out.size, 0 if keep else 255)
+    ImageDraw.Draw(mask).polygon(points, fill=255 if keep else 0)
     out.putalpha(ImageChops.multiply(out.getchannel("A"), mask))
-    return trim_transparency(out)
+    if not out.getchannel("A").getbbox():
+        raise ValueError("Nothing remains. Adjust the outline or clear it.")
+    # Keep retains the original editor's tight crop. Remove preserves the
+    # master dimensions and click point so multiple cutouts do not shift.
+    return trim_transparency(out) if keep else out
 
 
 def suggest_hotspot(im):

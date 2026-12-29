@@ -18,11 +18,19 @@ $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
 Invoke-Verified "$app\PointDrop.exe" '--self-test'
 New-Item $profilePath -Type Directory -Force | Out-Null
 Set-Content "$profilePath\keep.txt" 'test'
+# Mock the legacy bundled payload; upgrading must remove it without touching the library.
+New-Item "$app\SmartSelect" -Type Directory -Force | Out-Null
+Set-Content "$app\SmartSelect\legacy-model.txt" 'test'
+Set-Content "$app\SMART-SELECT.md" 'test'
 Invoke-Verified $setup $flags
+if ((Test-Path "$app\SmartSelect") -or (Test-Path "$app\SMART-SELECT.md")) {throw 'Legacy AI payload was not removed'}
+$installedBytes = (Get-ChildItem $app -File -Recurse | Measure-Object Length -Sum).Sum
+Write-Output "Installed bytes: $installedBytes"
+
 Invoke-Verified "$app\PointDrop.exe" '--self-test'
 Invoke-Verified "$app\unins000.exe" $flags
 if ((Test-Path "$app\PointDrop.exe") -or ((Get-Content "$profilePath\keep.txt") -ne 'test')) {throw 'Uninstall failed to preserve profile or remove app'}
 Write-Output 'PASS: fresh install, frozen editor, native CUR, reinstall, uninstall and profile preservation'
 $hash = Get-FileHash $setup -Algorithm SHA256
 "$($hash.Hash.ToLower())  $(Split-Path $setup -Leaf)" | Set-Content output\SHA256SUMS.txt -Encoding ascii
-"Source commit: $env:GITHUB_SHA" | Set-Content output\BUILDINFO.txt -Encoding ascii
+@("Source commit: $env:GITHUB_SHA","Installer bytes: $((Get-Item $setup).Length)","Installed bytes: $installedBytes") | Set-Content output\BUILDINFO.txt -Encoding ascii

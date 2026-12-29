@@ -18,7 +18,7 @@ Stop on a failed command. The ordinary suite skips desktop-changing tests. Only 
 .\packaging\build.ps1
 ~~~
 
-PyInstaller builds a self-contained directory. Inno Setup compresses it into one per-user installer in output. The installer does not run pip. The versioned dependency list pins direct packages. Transitive packages, the runner and build tools can change between builds.
+PyInstaller builds a self-contained directory. Inno Setup compresses it into one per-user installer in output. The installer does not run pip or include AI. The build rejects an installer above 20 MB; BUILDINFO records installer and installed bytes. The versioned dependency list pins direct packages. Transitive packages, the runner and build tools can change between builds.
 
 ## Automated checks
 

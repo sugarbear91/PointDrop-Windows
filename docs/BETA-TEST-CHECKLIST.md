@@ -5,7 +5,7 @@ Record the build, Windows version, processor type, display scaling and result fo
 - [ ] On a clean x64 Windows 11 account without Python, copy Setup from USB, disconnect and install. Confirm Start menu entries and an empty collection.
 - [ ] Try dark and light mode at 100%, 125% and 150% display scaling. Resize the window and editor divider. Verify all controls are reachable.
 - [ ] Drop a JPEG, paste a screenshot, open a transparent PNG and use a path containing spaces and non-ASCII characters.
-- [ ] Crop, rotate, zoom, pan and erase. Check the brush ring. Draw an outline, undo one point, finish, then undo the cutout. Try 40 edits.
+- [ ] Crop, rotate, zoom, pan and erase. Check the brush ring. Draw both cutout modes, verify the live connector, undo one point, Apply, then undo the cutout. Verify the divider moves without trailing controls and resizes on release. Try 40 edits.
 - [ ] Verify actual-size previews and edge click targets at 16, 24, 32, 48, 96 and 256 px. Test large pointers at monitor boundaries.
 - [ ] Save, edit in place, confirm the revision, duplicate, favorite, rename and delete. Verify assignments survive edits.
 - [ ] Apply Normal, Link, Text and Move separately. Clear one and reapply. Try Notepad, Explorer and a browser. Restore the original Windows scheme.

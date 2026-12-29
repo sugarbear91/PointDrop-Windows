@@ -102,10 +102,23 @@ class WindowsTests(unittest.TestCase):
             self.assertEqual(h.pop()[1], (i, 0))
 
     def test_polygon(self):
-        result = c.polygon_cutout(self.im, [(4, 4), (24, 4), (24, 24)])
-        self.assertLess(result.width, 32)
-        with self.assertRaises(ValueError):
-            c.polygon_cutout(self.im, [])
+        points = [(4,4),(24,4),(24,24),(4,24)]
+        self.im.putpixel((10,10), (200,50,20,127))
+        original = self.im.tobytes()
+        result = c.polygon_cutout(self.im, points)
+        self.assertEqual(result.size, (21,21))
+        self.assertEqual(result.getpixel((6,6)), (200,50,20,127))
+        self.assertEqual(result.getpixel((0,0))[3],255)
+        removed = c.polygon_cutout(self.im, points, keep=False)
+        self.assertEqual(removed.size, self.im.size)
+        self.assertEqual(removed.getpixel((10,10)), (200,50,20,0))
+        self.assertEqual(removed.getpixel((3,4))[3],255)
+        self.assertEqual(removed.getpixel((4,4))[3],0)
+        self.assertEqual(self.im.tobytes(), original)
+        for points, keep in [([],True), ([(0,0),(0,0),(1,1)],True),
+                             ([(0,0),(31,0),(31,31),(0,31)],False)]:
+            with self.assertRaises(ValueError):
+                c.polygon_cutout(self.im, points, keep=keep)
 
     def test_eraser(self):
         c.erase_stroke(self.im, (26, 12), 2, (3, 12))

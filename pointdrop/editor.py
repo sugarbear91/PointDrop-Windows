@@ -5,6 +5,8 @@ from PIL import Image, ImageTk, ImageOps
 from . import core
 from .viewport import Viewport, image_point, brush_radius
 
+CUTOUT_MODES = ("Cut out to keep", "Cut out to remove")
+
 
 def checker(w, h):
     tile = Image.new("RGB", (24, 24), "#777f89")
@@ -42,13 +44,15 @@ class Editor:
         self.dirty = False
         self.pending = None
         self.background = None
+        self.preview_dirty = True
+        self.hover = None
         for seq, callback in [
             ("<Configure>", self.schedule),
             ("<Button-1>", self.press),
             ("<B1-Motion>", self.drag),
             ("<ButtonRelease-1>", self.release),
-            ("<Motion>", self.ring),
-            ("<Leave>", lambda e: self.c.delete("ring")),
+            ("<Motion>", self.motion),
+            ("<Leave>", self.leave),
             ("<Button-3>", self.undo),
             ("<Control-MouseWheel>", self.zoom),
             ("<Button-2>", self.pan_start),
@@ -63,11 +67,17 @@ class Editor:
     def change_detail(self, *args):
         if self.image:
             self.dirty = True
+        self.preview_dirty = True
         self.schedule()
 
     def change_mode(self, *args):
         self.stroke = self.start = None
         self.c.delete("ring")
+        self.hover = None
+        if self.mode.get() not in CUTOUT_MODES:
+            self.points.clear()
+        if self.mode.get() in CUTOUT_MODES:
+            self.status.set("Click outline points, then Apply. Right-click undoes a point.")
         self.schedule()
 
     def change_size(self, *args):
@@ -81,6 +91,7 @@ class Editor:
         self.history.clear()
         self.points.clear()
         self.image = image
+        self.preview_dirty = True
         self.key = key
         self.name.set(name)
         self.mode.set("Click point")
@@ -103,6 +114,7 @@ class Editor:
 
     def fit(self):
         self.view.fit()
+        self.hover = None
         self.schedule()
 
     def schedule(self, *args):
@@ -170,25 +182,72 @@ class Editor:
         for col, width in [("#151a21", 4), ("#ffcc52", 2)]:
             c.create_line(hx - 10, hy, hx + 10, hy, fill=col, width=width)
             c.create_line(hx, hy - 10, hx, hy + 10, fill=col, width=width)
-        if self.points:
-            coords = [
-                (x + (a + 0.5) * w / iw, y + (b + 0.5) * h / ih) for a, b in self.points
-            ]
-            if len(coords) > 1:
-                c.create_line(*coords, fill="#49ffde", width=2)
-            for a, b in coords:
-                c.create_oval(
-                    a - 3, b - 3, a + 3, b + 3, fill="white", outline="#084663"
-                )
+        self.draw_outline()
         if self.mode.get() == "Erase" and hasattr(self, "mouse"):
             self.ring(self.mouse)
-        thumb = self.render()
-        thumb.thumbnail((100, 100))
-        self.small = ImageTk.PhotoImage(thumb)
-        self.preview.configure(image=self.small)
+        # Resizing and moving the outline do not change the exported cursor.
+        if self.preview_dirty:
+            thumb = self.render()
+            thumb.thumbnail((100, 100))
+            self.small = ImageTk.PhotoImage(thumb)
+            self.preview.configure(image=self.small)
+            self.preview_dirty = False
         self.info.set(
             f"{n} × {n} px   •   Click {self.spot[0]}, {self.spot[1]}   •   {self.view.zoom:.1f}×"
         )
+
+    def outline_coords(self):
+        x, y, w, h, iw, ih = self.geometry()
+        return [(x + (a + 0.5) * w / iw, y + (b + 0.5) * h / ih)
+                for a, b in self.points]
+
+    def draw_outline(self):
+        self.c.delete("outline")
+        self.c.delete("outline-guide")
+        if not self.image or not self.points or self.mode.get() not in CUTOUT_MODES:
+            return
+        coords = self.outline_coords()
+        color = "#49ffde" if self.mode.get() == CUTOUT_MODES[0] else "#ff9e64"
+        if len(coords) > 1:
+            self.c.create_line(*coords, fill=color, width=2, tags="outline")
+        for a, b in coords:
+            self.c.create_oval(a-3, b-3, a+3, b+3, fill="white",
+                               outline=color, tags="outline")
+        self.draw_guide(coords)
+
+    def draw_guide(self, coords=None):
+        self.c.delete("outline-guide")
+        if not self.image or not self.points or self.mode.get() not in CUTOUT_MODES:
+            return
+        coords = coords or self.outline_coords()
+        color = "#49ffde" if self.mode.get() == CUTOUT_MODES[0] else "#ff9e64"
+        path = [coords[-1]]
+        if self.hover is not None:
+            x, y, w, h, iw, ih = self.geometry()
+            a, b = self.hover
+            path.append((x+(a+0.5)*w/iw,y+(b+0.5)*h/ih))
+        if len(coords) >= 2 or self.hover is not None:
+            path.append(coords[0])
+        if len(path) >= 2:
+            self.c.create_line(*path, fill=color, width=2, dash=(4,4),
+                               tags="outline-guide")
+
+    def motion(self, e):
+        if self.image and self.mode.get() in CUTOUT_MODES:
+            self.hover = image_point(self.geometry(), e.x, e.y)
+            self.draw_guide()
+        else:
+            self.ring(e)
+
+    def leave(self, _):
+        self.hover = None
+        self.c.delete("ring")
+        self.draw_guide()
+
+    def clear_outline(self):
+        self.points.clear()
+        self.hover = None
+        self.draw_outline()
 
     def ring(self, e):
         self.mouse = e
@@ -209,6 +268,7 @@ class Editor:
 
     def zoom(self, e):
         if self.image:
+            self.hover = None
             self.view.zoom_at(
                 1.25 if e.delta > 0 else 0.8,
                 e.x,
@@ -221,6 +281,7 @@ class Editor:
 
     def pan_start(self, e):
         self.pan = e.x, e.y
+        self.hover = None
 
     def pan_drag(self, e):
         if self.pan:
@@ -241,8 +302,12 @@ class Editor:
         if p is None:
             return
         mode = self.mode.get()
-        if mode == "Outline":
-            self.points.append(p)
+        if mode in CUTOUT_MODES:
+            if not self.points or self.points[-1] != p:
+                self.points.append(p)
+            self.hover = p
+            self.draw_outline()
+            return
         elif mode == "Crop":
             self.start = (e.x, e.y)
         elif mode == "Erase":
@@ -269,6 +334,7 @@ class Editor:
                 self.image, p, brush_radius(g, self.radius.get()), self.stroke
             )
             self.stroke = p
+            self.preview_dirty = True
             self.schedule()
         elif self.start:
             self.c.delete("crop")
@@ -294,22 +360,38 @@ class Editor:
     def replace(self, result):
         self.remember()
         self.image = result
+        self.preview_dirty = True
         self.points.clear()
+        self.hover = None
         self.spot = core.suggest_hotspot(self.render())
         self.fit()
 
     def finish(self):
         self.require()
-        self.replace(core.polygon_cutout(self.image, self.points))
-        self.mode.set("Click point")
+        if self.mode.get() not in CUTOUT_MODES:
+            raise ValueError("Choose Cut out to keep or Cut out to remove.")
+        keep = self.mode.get() == CUTOUT_MODES[0]
+        result = core.polygon_cutout(self.image, self.points, keep=keep)
+        if keep:
+            self.replace(result)
+        else:
+            self.remember()
+            self.image = result
+            self.preview_dirty = True
+            self.clear_outline()
+            self.schedule()
+        self.status.set("Cutout applied. Right-click or Undo to restore.")
 
     def undo(self, *_):
         self.stroke = self.start = None
         if self.points:
             self.points.pop()
+            self.draw_outline()
+            return
         elif len(self.history):
             image, spot, size = self.history.pop()
             self.image = image
+            self.preview_dirty = True
             self.size.set(size)
             self.spot = spot
             self.dirty = True

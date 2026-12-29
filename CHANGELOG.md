@@ -1,5 +1,14 @@
 # Release history
 
+## 0.2.0-beta.7 · Manual editing preview
+
+- Two explicit click-to-outline modes: Cut out to keep and Cut out to remove. Apply commits a hard-edged cutout, Clear cancels it, and Undo restores the image.
+- Solid connecting lines and a dashed live guide to the mouse and first point.
+- Divider uses a drag indicator and resizes the workspace on release; cached cursor preview avoids unnecessary re-rendering.
+- Single lightweight offline installer; no AI or Magic Eraser. Upgrades remove the old bundled experimental AI payload.
+- Build records installer and installed size, limits setup to 20 MB, and records dependency advisory checks.
+
+
 ## 0.1.0-beta.1 · First Windows 11 x64 beta
 
 - Standalone per-user Setup with bundled runtime, offline help and recovery shortcut.

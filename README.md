@@ -14,9 +14,16 @@ This is an unsigned beta for Intel and AMD x64 PCs. Windows may warn about an un
 
 Future official builds will include GitHub-signed build provenance. See [signature verification](docs/RELEASING.md#verify-signed-build-provenance). The current installer predates this protection.
 
+## Current development preview
+
+The v0.2.0-beta.7 manual editor candidate drops the experimental AI pipeline.
+It adds **Cut out to keep** and **Cut out to remove**, with connected outline
+points, an Apply button and a smoother divider. The public download above
+remains the original tested release until the new candidate is accepted.
+
 ## Try it in a minute
 
-1. Drag a photo into **Create**. Crop around the face. Pick **Outline**, click around the edges and finish the outline.
+1. Drag a photo into **Create**. Crop around the face. In the new candidate, choose **Cut out to keep**, click around the edges and select **Apply**. The original beta uses Outline / Finish outline.
 2. Choose 48 px. Click **Click point**, mark the tip and save.
 3. Under **Cursor roles**, choose it for **Normal** and click **Apply roles**. Keep the editor minimized while you work.
 4. Choose **Restore Windows** or exit to return to the saved scheme.
