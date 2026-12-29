@@ -1,0 +1,148 @@
+import os, struct, tempfile, unittest, sys, zipfile
+from pathlib import Path
+from unittest.mock import patch
+from PIL import Image
+from pointdrop import core as c, windows as w
+from pointdrop.reactive import ReactiveProject
+from pointdrop.profile import ProfileLock
+from pointdrop.viewport import Viewport, image_point
+
+
+class WindowsTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.lib = c.Library(self.root / "café library")
+        self.im = Image.new("RGBA", (32, 32), "red")
+        self.key = self.lib.add("First", self.im, (5, 7), self.im)
+        self.lib.assign("Normal", self.key)
+        self.project = ReactiveProject(self.lib.path)
+        self.project.set_idle(self.key)
+        self.project.set_pressed(Image.new("RGBA", (32, 32), "blue"), "Second")
+
+    def test_cur(self):
+        for size in (1, 16, 24, 32, 48, 64, 96, 128, 256):
+            im = c.canvas_image(self.im, size)
+            b = w.cursor_bytes(im, (size - 1, 0))
+            self.assertEqual(
+                struct.unpack_from("<HHHBBBBHHII", b),
+                (0, 2, 1, size % 256, size % 256, 0, 0, size - 1, 0, len(b) - 22, 22),
+            )
+            self.assertEqual(
+                len(b), 62 + 4 * size * size + 4 * ((size + 31) // 32) * size
+            )
+
+    def test_alpha_and_order(self):
+        self.im.putpixel((0, 31), (0, 0, 0, 0))
+        data = w.cursor_bytes(self.im, (0, 0))
+        self.assertEqual(data[62:70], bytes([0, 0, 0, 0, 0, 0, 255, 255]))
+        self.assertEqual(data[62 + 4096], 128)
+
+    def test_cannot_hide_cursor(self):
+        with self.assertRaises(ValueError):
+            w.cursor_bytes(Image.new("RGBA", (32, 32)), (0, 0))
+
+    def test_invalid_point(self):
+        for hot in [(32, 1), (1, -1), (None, 0)]:
+            with self.assertRaises(ValueError):
+                w.cursor_bytes(self.im, hot)
+
+    def test_plan(self):
+        self.lib.assign("Move", self.key)
+        w.plan(self.root, self.lib, self.project)
+        self.assertEqual(
+            (self.root / "plan.txt").read_text().splitlines(),
+            ["32512 1 32 5 7", "32646 0 32 5 7", "0 100 32 5 7"],
+        )
+
+    def test_no_assignments(self):
+        self.lib.assign("Normal", None)
+        with self.assertRaises(ValueError):
+            w.plan(self.root, self.lib)
+
+    def test_revision(self):
+        self.lib.update(self.key, "Edited", self.im, (1, 1), self.im)
+        lib = c.Library(self.lib.path)
+        self.assertEqual(lib.data["roles"]["Normal"], self.key)
+        self.assertEqual(lib.data["items"][self.key]["revision"], 2)
+
+    def test_failure_rollback(self):
+        with patch.object(self.lib, "save", side_effect=OSError):
+            with self.assertRaises(OSError):
+                self.lib.update(
+                    self.key, "Edited", Image.new("RGBA", (32, 32)), (0, 0), self.im
+                )
+        self.assertEqual(self.lib.image(self.key).tobytes(), self.im.tobytes())
+
+    def test_lock(self):
+        with ProfileLock(self.lib.path):
+            with self.assertRaises(RuntimeError):
+                with ProfileLock(self.lib.path):
+                    self.fail()
+        with ProfileLock(self.lib.path):
+            pass
+
+    def test_reject_extra_archive_member(self):
+        f = self.root / "test.pdrop"
+        self.lib.export(f)
+        with zipfile.ZipFile(f, "a") as z:
+            z.writestr("../outside", "bad")
+        with self.assertRaises(ValueError):
+            self.lib.import_pack(f)
+        self.assertFalse((self.root / "outside").exists())
+        self.assertEqual(len(self.lib.data["items"]), 1)
+
+    def test_undo(self):
+        h = c.EditHistory(self.root)
+        self.addCleanup(h.close)
+        for i in range(40):
+            h.push(self.im, (i, 0), 48)
+        for i in reversed(range(40)):
+            self.assertEqual(h.pop()[1], (i, 0))
+
+    def test_polygon(self):
+        result = c.polygon_cutout(self.im, [(4, 4), (24, 4), (24, 24)])
+        self.assertLess(result.width, 32)
+        with self.assertRaises(ValueError):
+            c.polygon_cutout(self.im, [])
+
+    def test_eraser(self):
+        c.erase_stroke(self.im, (26, 12), 2, (3, 12))
+        self.assertEqual(self.im.getpixel((14, 12))[3], 0)
+        self.assertEqual(self.im.getpixel((14, 18))[3], 255)
+
+    def test_zoom(self):
+        v = Viewport()
+        g = v.geometry(500, 500, 400, 400)
+        p = image_point(g, 160, 185)
+        self.assertEqual(
+            p, image_point(v.zoom_at(2, 160, 185, 500, 500, 400, 400), 160, 185)
+        )
+
+    @unittest.skipUnless(sys.platform == "win32", "Win32")
+    def test_native_loader(self):
+        for n in (16, 24, 32, 48, 64, 96, 128, 256):
+            self.lib.update(
+                self.key, "x", c.canvas_image(self.im, n), (n - 1, n - 1), self.im
+            )
+            w.Session().start(self.lib, check=True)
+
+    @unittest.skipUnless(
+        os.environ.get("POINTDROP_CI_DESKTOP") == "1" and sys.platform == "win32",
+        "Disposable Windows runner only",
+    )
+    def test_activate_and_restore(self):
+        s = w.Session()
+        try:
+            s.start(self.lib, self.project)
+            self.assertIsNone(s.proc.poll())
+            p = s.proc
+            p.stdin.close()
+            self.assertEqual(p.wait(timeout=5), 0)
+            s.stop()
+            s.start(self.lib)
+            s.stop()
+        finally:
+            s.stop()
+            w.restore()
