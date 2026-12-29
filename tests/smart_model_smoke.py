@@ -21,14 +21,17 @@ with tempfile.TemporaryDirectory() as temp:
     proc = subprocess.run([sys.executable, "-I", "-u", str(worker), str(model), str(root)],
                           input="".join(json.dumps(p)+"\n" for p in prompts),
                           text=True, capture_output=True, timeout=600,
-                          env={**os.environ,"HF_HUB_OFFLINE":"1","TRANSFORMERS_OFFLINE":"1"})
+                          env={**os.environ,"HF_HUB_OFFLINE":"1","TRANSFORMERS_OFFLINE":"1","POINTDROP_AI_DEVICE":"auto"})
     print(proc.stdout)
     if proc.returncode:
         raise RuntimeError(proc.stderr[-2000:])
     replies = [json.loads(line) for line in proc.stdout.splitlines()]
-    assert replies[0] == {"ready": True}, replies
+    assert replies[0].get("ready") is True and replies[0].get("device") in ("cpu","cuda"), replies
     assert len(replies) == 5 and all(1 <= r.get("count",0) <= 3 for r in replies[1:3]), replies
-    assert all(r == {"refined": True, "corrected": True} for r in replies[3:]), replies
+    assert all(r.get("refined") is True and r.get("corrected") is True for r in replies[3:]), replies
+    expected = os.environ.get("POINTDROP_EXPECT_DEVICE")
+    if expected:
+        assert all(r.get("device") == expected for r in replies), replies
     masks = []
     for i in range(replies[2]["count"]):
         with Image.open(root/f"mask-{i}.png") as m:
@@ -58,14 +61,15 @@ with tempfile.TemporaryDirectory() as temp:
     proc = subprocess.run([sys.executable,"-I","-u",str(worker),str(model),str(root)],
                           input="".join(json.dumps(p)+"\n" for p in prompts),
                           text=True,capture_output=True,timeout=900,
-                          env={**os.environ,"HF_HUB_OFFLINE":"1","TRANSFORMERS_OFFLINE":"1"})
+                          env={**os.environ,"HF_HUB_OFFLINE":"1","TRANSFORMERS_OFFLINE":"1","POINTDROP_AI_DEVICE":"cpu"})
     print(proc.stdout)
     if proc.returncode:
         raise RuntimeError(proc.stderr[-2000:])
     replies = [json.loads(line) for line in proc.stdout.splitlines()]
-    assert len(replies)==3 and replies[0] == {"ready": True}, replies
+    assert len(replies)==3 and replies[0].get("ready") is True, replies
+    assert all(r.get("device") == "cpu" and r.get("fallback") is False for r in replies), replies
     assert 1 <= replies[1].get("count",0) <= 3, replies
-    assert replies[2] == {"refined": True,"corrected": True}, replies
+    assert replies[2].get("refined") is True and replies[2].get("corrected") is True, replies
     with Image.open(root/"mask-0.png") as original, Image.open(root/"refined.png") as alpha:
         assert original.getbbox()[2]-original.getbbox()[0] > 640, "Expected selection spanning multiple tiles"
         assert alpha.size == im.size and alpha.mode == "L"

@@ -202,13 +202,42 @@ def remove_halos(source, mask):
     return corrected
 
 
+class DeviceRunner:
+    """Choose acceleration once and permanently fall back after recoverable GPU failures."""
+    def __init__(self, mode, cuda_available):
+        if mode not in ("auto", "cpu"):
+            raise ValueError("Invalid inference device.")
+        self.device = "cpu"
+        self.fallback = False
+        if mode == "auto":
+            try:
+                if cuda_available():
+                    self.device = "cuda"
+            except (RuntimeError, OSError):
+                self.fallback = True
+
+    def run(self, operation, reset):
+        try:
+            return operation()
+        except (RuntimeError, OSError):
+            if self.device != "cuda":
+                raise
+            self.device = "cpu"
+            self.fallback = True
+        # The exception scope has ended, so its traceback no longer retains GPU tensors.
+        reset()
+        return operation()
+
+    def info(self):
+        return {"device": self.device, "fallback": self.fallback}
+
+
 def serve(model_dir, work):
     # Keep third-party diagnostics off the JSON protocol.
     out = sys.stdout
     sys.stdout = sys.stderr
     try:
         import socket
-        # No process-initiated network connection is needed for inference.
         def offline(*args, **kwargs):
             raise OSError("Smart Select inference is offline")
 
@@ -216,26 +245,53 @@ def serve(model_dir, work):
         socket.socket.connect_ex = offline
         socket.create_connection = offline
         socket.getaddrinfo = offline
+        import gc
         import torch
         import numpy as np
         from PIL import Image
         from transformers import Sam2Model, Sam2Processor
         torch.set_num_threads(min(8, os.cpu_count() or 1))
-        model = Sam2Model.from_pretrained(
-            str(model_dir), local_files_only=True, use_safetensors=True,
-            trust_remote_code=False, attn_implementation="eager"
-        ).eval()
-        processor = Sam2Processor.from_pretrained(
-            str(model_dir), local_files_only=True, trust_remote_code=False
-        )
+        runner = DeviceRunner(os.environ.get("POINTDROP_AI_DEVICE", "auto"), torch.cuda.is_available)
+        model = processor = None
+        embeddings = original_sizes = None
+        matting_model = matting_processor = None
+        last_count = 0
+
+        def reset_models():
+            nonlocal model, processor, embeddings, original_sizes, matting_model, matting_processor
+            # Reload all models on CPU; old embeddings must not cross devices.
+            model = processor = embeddings = original_sizes = matting_model = matting_processor = None
+            gc.collect()
+            try:
+                torch.cuda.empty_cache()
+            except Exception:
+                pass
+
+        def initialize():
+            nonlocal model, processor
+            if model is not None:
+                return
+            if runner.device == "cuda":
+                # Fail early for incompatible drivers and device architectures.
+                torch.empty(1, device="cuda").fill_(1)
+                torch.cuda.synchronize()
+            processor_candidate = Sam2Processor.from_pretrained(
+                str(model_dir), local_files_only=True, trust_remote_code=False)
+            model_candidate = Sam2Model.from_pretrained(
+                str(model_dir), local_files_only=True, use_safetensors=True,
+                trust_remote_code=False, attn_implementation="eager"
+            ).eval().to(runner.device)
+            model, processor = model_candidate, processor_candidate
+
+        runner.run(initialize, reset_models)
         with Image.open(work / "image.png") as original:
             source = original.convert("RGBA")
             image = source.convert("RGB")
-        emit(out, ready=True)
-        embeddings = None
-        original_sizes = None
-        matting_model = matting_processor = None
-        last_count = 0
+        emit(out, ready=True, **runner.info())
+
+        def move_inputs(inputs):
+            return {key: value.to(runner.device) if torch.is_tensor(value) else value
+                    for key, value in inputs.items()}
 
         def infer_alpha(rgb, trimap):
             nonlocal matting_model, matting_processor
@@ -249,15 +305,43 @@ def serve(model_dir, work):
                     str(path), local_files_only=True, trust_remote_code=False)
                 model_candidate = VitMatteForImageMatting.from_pretrained(
                     str(path), local_files_only=True, use_safetensors=True,
-                    trust_remote_code=False).eval()
+                    trust_remote_code=False).eval().to(runner.device)
                 matting_processor, matting_model = processor_candidate, model_candidate
-            inputs = matting_processor(images=rgb, trimaps=trimap, return_tensors="pt")
+            inputs = move_inputs(matting_processor(images=rgb, trimaps=trimap, return_tensors="pt"))
             with torch.inference_mode():
                 alpha = matting_model(**inputs).alphas[0, 0, :rgb.height, :rgb.width]
                 if not torch.isfinite(alpha).all():
-                    raise ValueError("Matting model returned nonfinite alpha.")
+                    raise RuntimeError("Matting model returned nonfinite alpha.")
                 pixels = (alpha.clamp(0, 1) * 255).round().to(torch.uint8).cpu().numpy()
             return Image.fromarray(pixels)
+
+        def select(points):
+            nonlocal embeddings, original_sizes
+            initialize()
+            args = dict(input_points=[[[p[:2] for p in points]]],
+                        input_labels=[[[p[2] for p in points]]], return_tensors="pt")
+            if embeddings is None:
+                args["images"] = image
+            else:
+                args["original_sizes"] = original_sizes
+            inputs = processor(**args)
+            original_sizes = inputs.pop("original_sizes")
+            inputs = move_inputs(inputs)
+            if embeddings is not None:
+                inputs["image_embeddings"] = embeddings
+            with torch.inference_mode():
+                outputs = model(**inputs, multimask_output=True)
+                embeddings = outputs.image_embeddings
+                masks = processor.post_process_masks(outputs.pred_masks.cpu(), original_sizes)[0][0]
+                scores = outputs.iou_scores.detach().cpu().reshape(-1).tolist()
+            order = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)
+            result = []
+            for index in order[:3]:
+                mask = masks[index].numpy().astype(np.uint8) * 255
+                if mask.shape != (image.height, image.width):
+                    raise ValueError("Invalid model mask dimensions.")
+                result.append(Image.fromarray(mask))
+            return result
 
         for line in sys.stdin:
             try:
@@ -266,21 +350,20 @@ def serve(model_dir, work):
                     index, width = request["refine"], request.get("width")
                     if type(index) is not int or not 0 <= index < last_count or type(width) is not int:
                         raise ValueError("Choose a valid mask to refine.")
+                    quality = request.get("quality","fast")
+                    if quality not in ("fast","native"):
+                        raise ValueError("Invalid refinement quality.")
+                    refine = native_refine if quality == "native" else refine_edges
                     with Image.open(work / f"mask-{index}.png") as raw:
-                        quality = request.get("quality","fast")
-                        if quality not in ("fast","native"):
-                            raise ValueError("Invalid refinement quality.")
-                        refine = native_refine if quality == "native" else refine_edges
-                        result = refine(image, raw, width, infer_alpha)
+                        result = runner.run(lambda: refine(image, raw, width, infer_alpha), reset_models)
                     result.save(work / "refined.png")
-                    # Color correction is optional at apply time; failure must not discard alpha.
                     corrected = False
                     try:
                         remove_halos(source, result).save(work / "corrected.png")
                         corrected = True
                     except Exception:
                         pass
-                    emit(out, refined=True, corrected=corrected)
+                    emit(out, refined=True, corrected=corrected, **runner.info())
                     continue
                 last_count = 0
                 points = request["points"]
@@ -290,33 +373,13 @@ def serve(model_dir, work):
                        or not 0 <= p[0] < image.width or not 0 <= p[1] < image.height
                        or p[2] not in (0, 1) for p in points):
                     raise ValueError("Invalid point coordinates.")
-                args = dict(input_points=[[[p[:2] for p in points]]],
-                            input_labels=[[[p[2] for p in points]]], return_tensors="pt")
-                if embeddings is None:
-                    args["images"] = image
-                else:
-                    args["original_sizes"] = original_sizes
-                inputs = processor(**args)
-                original_sizes = inputs.pop("original_sizes")
-                if embeddings is not None:
-                    inputs["image_embeddings"] = embeddings
-                with torch.inference_mode():
-                    outputs = model(**inputs, multimask_output=True)
-                    embeddings = outputs.image_embeddings
-                    masks = processor.post_process_masks(outputs.pred_masks.cpu(), original_sizes)[0][0]
-                    scores = outputs.iou_scores.detach().cpu().reshape(-1).tolist()
-                order = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)
-                count = 0
-                for index in order[:3]:
-                    mask = masks[index].numpy().astype(np.uint8) * 255
-                    if mask.shape != (image.height, image.width):
-                        raise ValueError("Invalid model mask dimensions.")
-                    Image.fromarray(mask).save(work / f"mask-{count}.png")
-                    count += 1
-                last_count = count
-                emit(out, count=count)
+                masks = runner.run(lambda: select(points), reset_models)
+                for index, mask in enumerate(masks):
+                    mask.save(work / f"mask-{index}.png")
+                last_count = len(masks)
+                emit(out, count=last_count, **runner.info())
             except Exception as exc:
-                emit(out, error=str(exc)[:400])
+                emit(out, error=str(exc)[:400], **runner.info())
     except Exception as exc:
         emit(out, error=str(exc)[:400])
         return 1

@@ -5,8 +5,14 @@ on:
       - 'pointdrop/smart*.py'
       - 'packaging/build-smart-pack.ps1'
       - 'tests/smart_model_smoke.py'
+      - 'tests/test_device.py'
       - '.github/workflows/smart-select.yml'
   workflow_dispatch:
+    inputs:
+      build_cuda:
+        description: Build experimental NVIDIA CUDA pack
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -18,10 +24,32 @@ jobs:
         with:
           persist-credentials: false
       - run: .\packaging\build-smart-pack.ps1
+        env:
+          POINTDROP_EXPECT_DEVICE: cpu
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: PointDrop-SmartSelect-Windows-x64-candidate
           path: output-ai/PointDrop-SmartSelect/
           if-no-files-found: error
           compression-level: 0
+          retention-days: 7
+
+  cuda-model:
+    # Do not publish an executable GPU pack from an untrusted fork PR.
+    if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'feature/offline-smart-select') || (github.event_name == 'workflow_dispatch' && inputs.build_cuda)
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: .\packaging\build-smart-pack.ps1 -Accelerator cuda
+        env:
+          POINTDROP_EXPECT_DEVICE: cpu
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: PointDrop-SmartSelect-Windows-x64-CUDA-candidate
+          path: output-ai/PointDrop-SmartSelect/
+          if-no-files-found: error
+          compression-level: 1
           retention-days: 7

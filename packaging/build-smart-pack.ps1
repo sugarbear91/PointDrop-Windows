@@ -1,5 +1,5 @@
 # Build an optional, portable Windows x64 AI pack. Only this build step uses the network.
-param([string]$Destination = "output-ai\PointDrop-SmartSelect")
+param([string]$Destination = "output-ai\PointDrop-SmartSelect", [ValidateSet("cpu","cuda")][string]$Accelerator = "cpu")
 $ErrorActionPreference = 'Stop'
 if (Test-Path $Destination) { throw 'Choose an empty destination' }
 $root = (New-Item -ItemType Directory -Force $Destination).FullName
@@ -14,9 +14,13 @@ if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Python
 }
 New-Item -ItemType Directory "$runtime\Lib\site-packages" -Force | Out-Null
 @('python312.zip','.','Lib\site-packages','import site') | Set-Content "$runtime\python312._pth" -Encoding ascii
-# The CPU runtime needs no CUDA or separate GPU drivers.
-py -3.12 -m pip install --disable-pip-version-check --only-binary=:all: --target "$runtime\Lib\site-packages" --extra-index-url https://download.pytorch.org/whl/cpu 'torch==2.8.0+cpu' 'torchvision==0.23.0+cpu' 'transformers==4.57.3' 'pillow==13.0.0'
-if ($LASTEXITCODE) { throw 'Installing CPU runtime failed' }
+# Pin the official CPU or CUDA 12.8 wheel variants. CUDA builds remain CPU-capable.
+$variant = if ($Accelerator -eq "cuda") { "cu128" } else { "cpu" }
+py -3.12 -m pip install --no-cache-dir --disable-pip-version-check --only-binary=:all: --target "$runtime\Lib\site-packages" --extra-index-url "https://download.pytorch.org/whl/$variant" "torch==2.8.0+$variant" "torchvision==0.23.0+$variant" 'transformers==4.57.3' 'pillow==13.0.0'
+if ($LASTEXITCODE) { throw 'Installing the selected AI runtime failed' }
+& "$runtime\python.exe" -I -c "import torch,sys; print(torch.__version__, torch.version.cuda); assert (torch.version.cuda == '12.8' if sys.argv[1]=='cuda' else torch.version.cuda is None)" $Accelerator
+if ($LASTEXITCODE) { throw 'Installed runtime is not the selected build variant' }
+@("Runtime: $Accelerator","PyTorch: 2.8.0+$variant","Source commit: $env:GITHUB_SHA") | Set-Content "$root\BUILDINFO.txt" -Encoding ascii
 & "$runtime\python.exe" -I -c "from huggingface_hub import snapshot_download; import sys; snapshot_download(repo_id='facebook/sam2.1-hiera-base-plus', revision='b7320756a13354e7530a63935656d35b2f91a290', local_dir=sys.argv[1], allow_patterns=['model.safetensors','config.json','preprocessor_config.json','processor_config.json','README.md','LICENSE*'])" "$root\model"
 if ($LASTEXITCODE) { throw 'Downloading the pinned model failed' }
 # ViTMatte adds partial-alpha edge estimation; never download pickle weights.
@@ -30,6 +34,7 @@ Copy-Item LICENSE "$root\PointDrop-LICENSE.txt"
 Get-ChildItem "$root\model","$root\matting" -Force -Directory -Filter '.cache' | Remove-Item -Recurse -Force
 $env:HF_HUB_OFFLINE = '1'
 $env:TRANSFORMERS_OFFLINE = '1'
+$env:POINTDROP_AI_DEVICE = 'auto'
 & "$runtime\python.exe" -I tests\smart_model_smoke.py "$root\model"
 if ($LASTEXITCODE) { throw 'Offline model smoke test failed' }
 & "$runtime\python.exe" -I -c "import sys, unittest; sys.path.insert(0,'.'); r=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.discover('tests',pattern='test_matting.py')); sys.exit(not r.wasSuccessful())"
@@ -39,4 +44,4 @@ $manifest = Get-ChildItem $root -Recurse -File | Sort-Object FullName | ForEach-
     "$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLower())  $relative"
 }
 $manifest | Set-Content "$root\SHA256SUMS.txt" -Encoding utf8
-Write-Output "Validated CPU pack: $root"
+Write-Output "Validated $Accelerator pack: $root"

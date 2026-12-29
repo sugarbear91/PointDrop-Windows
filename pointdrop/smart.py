@@ -52,6 +52,7 @@ class LocalSession:
         self.temp = tempfile.TemporaryDirectory(prefix="pointdrop-smart-")
         self.directory = Path(self.temp.name)
         self.process = None
+        self.backend = "Detecting…"
         try:
             image.save(self.directory / "image.png")
             env = dict(os.environ, HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1",
@@ -82,6 +83,10 @@ class LocalSession:
         if not line:
             raise RuntimeError("The AI worker stopped. Check the installed pack or available RAM.")
         data = json.loads(line)
+        if data.get("device") == "cuda":
+            self.backend = "NVIDIA GPU (CUDA)"
+        elif data.get("device") == "cpu":
+            self.backend = "CPU (GPU fallback)" if data.get("fallback") else "CPU"
         if "error" in data:
             raise RuntimeError(data["error"])
         return data

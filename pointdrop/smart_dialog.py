@@ -24,6 +24,7 @@ class SmartDialog:
         self.window.geometry(f"{min(920, root.winfo_screenwidth()-70)}x{min(700, root.winfo_screenheight()-90)}")
         self.window.grab_set()
         self.status = tk.StringVar(value="Starting local AI model…")
+        self.backend = tk.StringVar(value="Detecting…")
         self.add = tk.BooleanVar(value=True)
         self.preview = tk.BooleanVar(value=False)
         self.points = []
@@ -73,6 +74,7 @@ class SmartDialog:
         self.halo_toggle = ttk.Checkbutton(quality_row, text="Reduce background color halos",
                                           variable=self.halo, command=self.draw)
         self.halo_toggle.pack(side="left", padx=5)
+        ttk.Label(quality_row, textvariable=self.backend).pack(side="right", padx=5)
         self.canvas = tk.Canvas(self.window, bg="#26323d", highlightthickness=0)
         self.canvas.pack(fill="both", expand=True, padx=8)
         self.canvas.bind("<Configure>", lambda _: self.draw())
@@ -96,6 +98,7 @@ class SmartDialog:
                 if self.cancelled.is_set():
                     return
                 with_session.ready()
+                self.events.put(("backend", getattr(with_session, "backend", "CPU")))
                 self.events.put(("ready", None))
                 while not self.cancelled.is_set():
                     request = self.commands.get()
@@ -104,11 +107,16 @@ class SmartDialog:
                     operation, payload = request
                     if operation == "refine":
                         try:
-                            self.events.put(("refined", (payload[0], with_session.refine(*payload))))
+                            result = with_session.refine(*payload)
+                            self.events.put(("backend", getattr(with_session, "backend", "CPU")))
+                            self.events.put(("refined", (payload[0], result)))
                         except Exception as exc:
+                            self.events.put(("backend", getattr(with_session, "backend", "CPU")))
                             self.events.put(("refine-error", str(exc)))
                     else:
-                        self.events.put(("mask", with_session.predict(payload)))
+                        masks = with_session.predict(payload)
+                        self.events.put(("backend", getattr(with_session, "backend", "CPU")))
+                        self.events.put(("mask", masks))
             finally:
                 with_session.close()
         except Exception as exc:
@@ -203,6 +211,10 @@ class SmartDialog:
             return
         try:
             kind, value = self.events.get_nowait()
+            if kind == "backend":
+                self.backend.set(value)
+                self.window.after(80, self.poll)
+                return
             self.busy = False
             if kind == "ready":
                 self.status.set("Click the object to keep. Add or remove points to refine it.")
