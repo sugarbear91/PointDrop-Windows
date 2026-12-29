@@ -13,7 +13,7 @@ $profilePath = "$env:LOCALAPPDATA\PointDrop\Library"
 if ((Test-Path $app) -or (Test-Path $profilePath)) {throw 'Use a fresh disposable runner'}
 $flags = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-'
 Invoke-Verified $setup $flags
-if (!(Test-Path "$app\Guide.txt") -or (Test-Path $profilePath)) {throw 'Unclean install'}
+if (!(Test-Path "$app\Guide.txt") -or !(Test-Path "$app\SMART-SELECT.md") -or (Test-Path $profilePath)) {throw 'Unclean install'}
 $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
 Invoke-Verified "$app\PointDrop.exe" '--self-test'
 New-Item $profilePath -Type Directory -Force | Out-Null

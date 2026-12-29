@@ -1,11 +1,13 @@
 """Run the packaged UI on synthetic data without changing any system cursor."""
 
 from types import SimpleNamespace
+from pathlib import Path
 from PIL import Image, ImageDraw
 from .app import App
 
 
 def exercise(root, path):
+    assert Path(__file__).with_name("smart_worker.py").is_file()
     app = App(root, path)
     errors = []
     root.report_callback_exception = lambda t, v, tb: errors.append(str(v))

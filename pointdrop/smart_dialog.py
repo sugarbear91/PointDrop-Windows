@@ -1,0 +1,192 @@
+"""Modal click-guided selection preview; only Apply edits the document."""
+import queue
+import threading
+import tkinter as tk
+from tkinter import ttk, messagebox
+from PIL import Image, ImageTk
+from .smart import LocalSession, apply_mask, pack_paths, MAX_POINTS
+
+
+class SmartDialog:
+    def __init__(self, root, editor, profile):
+        editor.require()
+        if editor.points:
+            raise ValueError("Finish or undo the outline before Smart Select.")
+        python, model = pack_paths(profile)
+        self.editor = editor
+        self.source = editor.image.copy()
+        self.window = tk.Toplevel(root)
+        self.window.title("Smart Select · Offline AI")
+        self.window.transient(root)
+        self.window.protocol("WM_DELETE_WINDOW", self.close)
+        self.window.bind("<Escape>", lambda _: self.close())
+        self.window.geometry(f"{min(920, root.winfo_screenwidth()-70)}x{min(700, root.winfo_screenheight()-90)}")
+        self.window.grab_set()
+        self.status = tk.StringVar(value="Starting local AI model…")
+        self.add = tk.BooleanVar(value=True)
+        self.preview = tk.BooleanVar(value=False)
+        self.points = []
+        self.masks = []
+        self.index = 0
+        self.busy = True
+        self.closed = False
+        self.session = None
+        self.commands = queue.Queue(maxsize=1)
+        self.events = queue.Queue()
+        self.cancelled = threading.Event()
+        toolbar = ttk.Frame(self.window, padding=8)
+        toolbar.pack(fill="x")
+        ttk.Radiobutton(toolbar, text="Keep", variable=self.add, value=True).pack(side="left", padx=5)
+        ttk.Radiobutton(toolbar, text="Remove", variable=self.add, value=False).pack(side="left", padx=5)
+        ttk.Checkbutton(toolbar, text="Preview cutout", variable=self.preview, command=self.draw).pack(side="left")
+        self.next = ttk.Button(toolbar, text="Next mask", command=self.cycle)
+        self.next.pack(side="left", padx=5)
+        self.reset = ttk.Button(toolbar, text="Reset", command=self.clear)
+        self.reset.pack(side="left")
+        self.canvas = tk.Canvas(self.window, bg="#26323d", highlightthickness=0)
+        self.canvas.pack(fill="both", expand=True, padx=8)
+        self.canvas.bind("<Configure>", lambda _: self.draw())
+        self.canvas.bind("<Button-1>", self.click)
+        footer = ttk.Frame(self.window, padding=8)
+        footer.pack(fill="x")
+        ttk.Label(footer, textvariable=self.status, wraplength=480).pack(side="left", fill="x", expand=True)
+        self.apply = ttk.Button(footer, text="Apply cutout", command=self.confirm)
+        self.apply.pack(side="right")
+        ttk.Button(footer, text="Cancel", command=self.close).pack(side="right", padx=8)
+        self.controls()
+        self.thread = threading.Thread(target=self.worker, args=(python, model), daemon=True)
+        self.thread.start()
+        self.window.after(80, self.poll)
+
+    def worker(self, python, model):
+        try:
+            with_session = LocalSession(self.source, python, model)
+            self.session = with_session
+            try:
+                if self.cancelled.is_set():
+                    return
+                with_session.ready()
+                self.events.put(("ready", None))
+                while not self.cancelled.is_set():
+                    points = self.commands.get()
+                    if points is None or self.cancelled.is_set():
+                        return
+                    self.events.put(("mask", with_session.predict(points)))
+            finally:
+                with_session.close()
+        except Exception as exc:
+            self.events.put(("error", str(exc)))
+
+    def controls(self):
+        self.apply.state(["!disabled"] if self.masks and not self.busy else ["disabled"])
+        self.next.state(["!disabled"] if len(self.masks) > 1 and not self.busy else ["disabled"])
+        self.reset.state(["disabled"] if self.busy else ["!disabled"])
+
+    def draw(self):
+        c = self.canvas
+        c.delete("all")
+        if c.winfo_width() < 5 or c.winfo_height() < 5:
+            return
+        scale = min((c.winfo_width()-4)/self.source.width, (c.winfo_height()-4)/self.source.height)
+        w, h = max(1, round(self.source.width*scale)), max(1, round(self.source.height*scale))
+        x, y = (c.winfo_width()-w)//2, (c.winfo_height()-h)//2
+        self.geometry = x, y, w, h
+        picture = self.source.copy()
+        if self.masks:
+            mask = self.masks[self.index]
+            if self.preview.get():
+                try:
+                    picture = apply_mask(picture, mask)
+                except ValueError:
+                    pass
+            else:
+                tint = Image.new("RGBA", picture.size, (25, 224, 172, 110))
+                tint.putalpha(mask.point(lambda a: a*110//255))
+                picture = Image.alpha_composite(picture, tint)
+        from .editor import checker
+        bg = checker(w, h)
+        layers = picture.resize((w,h), Image.Resampling.LANCZOS)
+        bg.paste(layers, (0,0), layers)
+        self.photo = ImageTk.PhotoImage(bg)
+        c.create_image(x, y, anchor="nw", image=self.photo)
+        for a,b,keep in self.points:
+            px,py = x+(a+.5)*w/self.source.width, y+(b+.5)*h/self.source.height
+            c.create_oval(px-5,py-5,px+5,py+5,fill="#34d399" if keep else "#f87171",outline="white",width=2)
+
+    def click(self, event):
+        if self.busy or self.closed or not hasattr(self, "geometry"):
+            return
+        x,y,w,h = self.geometry
+        if not (x <= event.x < x+w and y <= event.y < y+h):
+            return
+        if len(self.points) >= MAX_POINTS or (not self.points and not self.add.get()):
+            self.status.set("Start with a Keep click; reset after 64 points.")
+            return
+        self.points.append([int((event.x-x)*self.source.width/w),
+                            int((event.y-y)*self.source.height/h), int(self.add.get())])
+        self.masks = []
+        self.busy = True
+        self.status.set("Selecting locally…")
+        self.commands.put_nowait([p[:] for p in self.points])
+        self.controls()
+        self.draw()
+
+    def poll(self):
+        if self.closed:
+            return
+        try:
+            kind, value = self.events.get_nowait()
+            self.busy = False
+            if kind == "ready":
+                self.status.set("Click the object to keep. Add or remove points to refine it.")
+            elif kind == "mask":
+                self.masks = value
+                self.index = 0
+                self.status.set("Review the mask or try another. Apply when ready.")
+            else:
+                self.status.set("Smart Select failed.")
+                messagebox.showerror("Smart Select", value, parent=self.window)
+                self.close()
+                return
+            self.controls()
+            self.draw()
+        except queue.Empty:
+            pass
+        self.window.after(80, self.poll)
+
+    def clear(self):
+        self.points.clear()
+        self.masks = []
+        self.index = 0
+        self.controls()
+        self.draw()
+
+    def cycle(self):
+        self.index = (self.index+1) % len(self.masks)
+        self.draw()
+
+    def confirm(self):
+        try:
+            result = apply_mask(self.source, self.masks[self.index])
+        except ValueError as exc:
+            messagebox.showerror("Smart Select", str(exc), parent=self.window)
+            return
+        self.editor.remember()
+        self.editor.image = result
+        self.editor.schedule()
+        self.editor.status.set("Applied offline cutout. Undo restores the original.")
+        self.close()
+
+    def close(self):
+        if self.closed:
+            return
+        self.closed = True
+        self.cancelled.set()
+        if self.session is not None:
+            self.session.stop()
+        try:
+            self.commands.put_nowait(None)
+        except queue.Full:
+            pass
+        self.window.grab_release()
+        self.window.destroy()

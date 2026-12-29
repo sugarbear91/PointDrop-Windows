@@ -1,0 +1,35 @@
+# Build an optional, portable Windows x64 AI pack. Only this build step uses the network.
+param([string]$Destination = "output-ai\PointDrop-SmartSelect")
+$ErrorActionPreference = 'Stop'
+if (Test-Path $Destination) { throw 'Choose an empty destination' }
+$root = (New-Item -ItemType Directory -Force $Destination).FullName
+$runtime = (New-Item -ItemType Directory "$root\runtime").FullName
+$zip = "$root\python-embed.zip"
+Invoke-WebRequest -Uri 'https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip' -OutFile $zip
+Expand-Archive -LiteralPath $zip -DestinationPath $runtime
+Remove-Item -LiteralPath $zip
+$sig = Get-AuthenticodeSignature "$runtime\python.exe"
+if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Python Software Foundation') {
+    throw 'Python runtime signature verification failed'
+}
+New-Item -ItemType Directory "$runtime\Lib\site-packages" -Force | Out-Null
+@('python312.zip','.','Lib\site-packages','import site') | Set-Content "$runtime\python312._pth" -Encoding ascii
+# The CPU runtime needs no CUDA or separate GPU drivers.
+py -3.12 -m pip install --disable-pip-version-check --only-binary=:all: --target "$runtime\Lib\site-packages" --extra-index-url https://download.pytorch.org/whl/cpu 'torch==2.8.0+cpu' 'torchvision==0.23.0+cpu' 'transformers==4.57.3' 'pillow==13.0.0'
+if ($LASTEXITCODE) { throw 'Installing CPU runtime failed' }
+& "$runtime\python.exe" -I -c "from huggingface_hub import snapshot_download; import sys; snapshot_download(repo_id='facebook/sam2.1-hiera-base-plus', revision='b7320756a13354e7530a63935656d35b2f91a290', local_dir=sys.argv[1], allow_patterns=['model.safetensors','config.json','preprocessor_config.json','processor_config.json','README.md','LICENSE*'])" "$root\model"
+if ($LASTEXITCODE) { throw 'Downloading the pinned model failed' }
+# Keep upstream model card and distribution metadata with the pack.
+Copy-Item docs\SMART-SELECT.md "$root\README.md"
+Copy-Item LICENSE "$root\PointDrop-LICENSE.txt"
+Get-ChildItem "$root\model" -Force -Directory -Filter '.cache' | Remove-Item -Recurse -Force
+$env:HF_HUB_OFFLINE = '1'
+$env:TRANSFORMERS_OFFLINE = '1'
+& "$runtime\python.exe" -I tests\smart_model_smoke.py "$root\model"
+if ($LASTEXITCODE) { throw 'Offline model smoke test failed' }
+$manifest = Get-ChildItem $root -Recurse -File | Sort-Object FullName | ForEach-Object {
+    $relative = $_.FullName.Substring($root.Length + 1).Replace('\', '/')
+    "$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLower())  $relative"
+}
+$manifest | Set-Content "$root\SHA256SUMS.txt" -Encoding utf8
+Write-Output "Validated CPU pack: $root"

@@ -1,0 +1,20 @@
+name: Offline Smart Select model
+on:
+  pull_request:
+    paths:
+      - 'pointdrop/smart*.py'
+      - 'packaging/build-smart-pack.ps1'
+      - 'tests/smart_model_smoke.py'
+      - '.github/workflows/smart-select.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline-model:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: .\packaging\build-smart-pack.ps1

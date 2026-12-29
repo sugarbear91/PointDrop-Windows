@@ -1,0 +1,111 @@
+"""Smart Select's local process protocol and non-destructive mask operations."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from PIL import Image, ImageChops
+
+MAX_POINTS = 64
+MODEL_REVISION = "b7320756a13354e7530a63935656d35b2f91a290"
+
+
+def apply_mask(image, mask):
+    """Multiply existing alpha by the mask; keep source RGB and dimensions."""
+    if image.size != mask.size or mask.mode != "L":
+        raise ValueError("Smart Select returned an invalid mask.")
+    result = image.convert("RGBA")
+    result.putalpha(ImageChops.multiply(result.getchannel("A"), mask))
+    if not result.getchannel("A").getbbox():
+        raise ValueError("This selection has no visible pixels. Choose another object.")
+    return result
+
+
+def pack_paths(profile):
+    root = Path(profile).parent / "SmartSelect"
+    # Portable runtime first; a developer-created venv is also supported.
+    python = root / "runtime" / "python.exe"
+    if not python.is_file():
+        python = root / "runtime" / "Scripts" / "python.exe"
+    model = root / "model"
+    if (not python.is_file() or not (model / "model.safetensors").is_file()
+            or not (model / "config.json").is_file()
+            or not (model / "preprocessor_config.json").is_file()):
+        raise ValueError("Smart Select AI pack is missing. See the bundled Smart Select guide. "
+                         "You can keep editing manually without internet.")
+    return python, model
+
+
+class LocalSession:
+    """One local worker per image; embeddings persist across clicks."""
+    def __init__(self, image, python, model):
+        self.temp = tempfile.TemporaryDirectory(prefix="pointdrop-smart-")
+        self.directory = Path(self.temp.name)
+        self.process = None
+        try:
+            image.save(self.directory / "image.png")
+            env = dict(os.environ, HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1",
+                       HF_HUB_DISABLE_TELEMETRY="1", DO_NOT_TRACK="1",
+                       PYTHONNOUSERSITE="1", PYTHONUTF8="1")
+            # A frozen PyInstaller app may inject its own libraries into the DLL
+            # search path. Clear that path for the independently installed worker.
+            frozen = os.name == "nt" and getattr(sys, "frozen", False)
+            if frozen:
+                import ctypes
+                ctypes.windll.kernel32.SetDllDirectoryW(None)
+            try:
+                self.process = subprocess.Popen(
+                    [str(python), "-I", "-u", str(Path(__file__).with_name("smart_worker.py")),
+                     str(model), str(self.directory)],
+                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                    text=True, encoding="utf-8", cwd=self.directory, env=env,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            finally:
+                if frozen:
+                    ctypes.windll.kernel32.SetDllDirectoryW(str(sys._MEIPASS))
+        except BaseException:
+            self.close()
+            raise
+
+    def _response(self):
+        line = self.process.stdout.readline(8192)
+        if not line:
+            raise RuntimeError("The AI worker stopped. Check the installed pack or available RAM.")
+        data = json.loads(line)
+        if "error" in data:
+            raise RuntimeError(data["error"])
+        return data
+
+    def ready(self):
+        if self._response().get("ready") is not True:
+            raise RuntimeError("Smart Select could not initialize.")
+
+    def predict(self, points):
+        self.process.stdin.write(json.dumps({"points": points}) + "\n")
+        self.process.stdin.flush()
+        count = self._response().get("count")
+        if type(count) is not int or not 1 <= count <= 3:
+            raise ValueError("Invalid model response.")
+        masks = []
+        for i in range(count):
+            with Image.open(self.directory / f"mask-{i}.png") as im:
+                masks.append(im.convert("L"))
+        return masks
+
+    def stop(self):
+        process = self.process
+        if process is not None and process.poll() is None:
+            try:
+                process.kill()
+            except ProcessLookupError:
+                pass
+
+    def close(self):
+        if self.process is not None:
+            self.stop()
+            self.process.wait(timeout=10)
+            self.process.stdin.close()
+            self.process.stdout.close()
+            self.process = None
+        self.temp.cleanup()

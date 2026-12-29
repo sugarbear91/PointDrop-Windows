@@ -4,7 +4,7 @@
 
 Make subject isolation as simple as clicking the desired object in a photo. Point Drop will keep a local, editable transparent cutout that can be used as a mouse cursor. The existing crop, outline, eraser, hotspot, library and reactive animation workflow remains available. Quality matters more than keeping the optional AI components unusually small. The core editor will stay free, offline-capable and usable without those components.
 
-Current status: the Windows beta has manual crop, outline and erase tools. It has no click-guided AI segmentation engine. The milestones below are planned work; model selection and performance are not yet validated on Windows.
+Current status: the Windows beta has manual crop, outline and erase tools. Smart Select is being implemented on a development branch as an optional local CPU model pack. Model quality, latency and Windows compatibility still require validation. The milestones below remain the release gates.
 
 ## Milestone 1 — measure and choose the segmentation model
 

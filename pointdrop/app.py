@@ -8,6 +8,7 @@ from PIL import Image, ImageTk, ImageGrab
 from . import core, windows, portable, __version__
 from .reactive import ReactiveProject
 from .editor import Editor
+from .smart_dialog import SmartDialog
 from .profile import DATA
 
 
@@ -256,6 +257,7 @@ class App:
             ("Open…", self.open),
         ]:
             button(bar, title, fn).pack(side="right", padx=3)
+        button(bar, "Smart Select", lambda: SmartDialog(self.root, self.editor, self.lib.path), True).pack(side="right", padx=3)
         split = tk.PanedWindow(
             p,
             orient="vertical",
