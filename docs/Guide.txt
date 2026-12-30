@@ -1,4 +1,4 @@
-POINT DROP  |  Windows 11 x64  |  Beta 1
+POINT DROP  |  Windows 11 x64  |  v0.1.0
 
 GET STARTED
 Run the Setup.exe from the Windows repository. The installer contains the
@@ -9,10 +9,15 @@ MAKE YOUR FIRST CURSOR
 1. Open a photo, drag it into the window or paste with Ctrl+V. A clear
    silhouette works best. For a pet photo, crop close around the face.
 2. Select Crop and drag a rectangle. Rotate turns the image clockwise.
-   Drag the divider to give yourself more drawing space.
-3. Choose Outline. Click around the subject, then Finish outline. Undo a
-   misplaced point with right-click. Use Erase to clean the edges and
-   Trim to remove transparent margins. Checkered areas are transparent.
+   Drag the divider to give yourself more drawing space. The divider
+   follows the mouse; the workspace resizes when you release it.
+3. Choose Cut out to keep to keep the outlined region, or Cut out to remove
+   to erase the region. Click each point; connected lines and a dashed
+   guide show the outline and its closing edge. Click Apply to cut.
+   Right-click undoes a point; Clear cancels the outline. Edges are hard,
+   without AI or extra smoothing. Keep trims transparent margins; Remove
+   keeps master dimensions and click point. Use Erase to clean up and
+   Trim if needed. Checkered areas are transparent.
 4. Use Ctrl+wheel to zoom under the mouse, middle drag to pan, Fit to reset.
    The brush slider changes the on-screen diameter. Zoom in for finer edits.
 5. Choose the output size. The enlarged view uses the master image.
@@ -21,7 +26,7 @@ MAKE YOUR FIRST CURSOR
 6. Select Click point and click the tip that should register a mouse click.
    The yellow cross marks it. Recheck it after rotating or cropping.
 7. Enter a name, then Save. In Cursor roles, choose the saved cursor for
-   Normal and click Apply roles. Minimize Point Drop to keep it active.
+   Normal and click Apply roles. Close Point Drop if you like; your cursor stays active.
 
 MY CURSORS
 Double-click to edit. Save updates the existing revision and keeps its
@@ -36,29 +41,48 @@ have no direct Windows equivalent and are ignored by the Windows engine.
 RAT WHEN RELEASED, CAT WHEN HELD
 1. Save a rat and a cat. Choose 48 px for the rat to start.
 2. In Reactive, choose the rat under Released. Under Held choose the cat,
-   then Use only this. The list below should show exactly one cat frame.
+   then Use only. The grid below should show exactly one cat frame.
 3. Select Normal. Add Link and Text if you want the same pair on those
    roles. Choose Start reactive. Hold the left mouse button, then release.
-4. For a sequence, append images or a GIF. Adjust frame order, delay or
-   playback speed. Changes take effect the next time you start.
+4. Append saved images, import several Images at once, or import a GIF.
+   Each tile shows the actual frame and duration at the selected speed.
+   Ctrl-click toggles tiles, Shift-click selects a range, drag a selection
+   rectangle, or press Ctrl+A. Drag the corner grip to reorder selected
+   tiles, or use Earlier/Later. Double-click a frame or use Timing to
+   edit selected durations; All timing applies to every frame.
+   Delete removes selected frames; Clear all leaves the released cursor
+   untouched. Undo (Ctrl+Z) restores up to 12 frame edits this session.
+   Select all roles or choose individual roles from the dropdown.
+   Start reactive to apply; changes take effect on the next Start.
+   Oversized GIF: Fit samples the entire GIF and combines frame delays
+   (capped at 2000 ms); Keep first truncates; Cancel changes nothing.
+   Speed changes playback speed. While held, the sequence loops; release
+   returns to the released cursor. No active preview is necessary.
 5. Export animation (.pdropanime) separately from your cursor collection.
    Importing another animation replaces the current sequence after confirmation.
 
 RESTORE AND RECOVER
-Use Restore Windows or exit the editor to reload the saved Windows scheme.
-Stop also ends the static assignments for this session. Reopen Point Drop
-and choose Apply roles or Start reactive to resume. No automatic startup.
-If both processes fail, close Point Drop, then open Restore Windows pointers
-in Start. You can also press Win+R, type main.cpl, open Pointers, select
+Use Restore Windows to stop the active cursor and reload the saved Windows
+scheme. Closing the editor leaves static and reactive cursors active. A
+small native helper remains running until you restore or replace the session.
+Open Restore Windows pointers in Start even if the editor is closed.
+Reopening Point Drop shows the current active session. Windows may reset
+temporary cursors when changing themes, signing out or restarting; there is
+no automatic startup or permanent registry change. Updating or uninstalling
+Point Drop stops its active helper and restores the saved Windows scheme.
+If the helper fails, open Restore Windows pointers in Start. You can also press Win+R, type main.cpl, open Pointers, select
 the desired scheme and Apply. Windows applications with custom pointers
 can ignore a system role. Very brief clicks can be missed. Windows may
 scale large pointers differently across displays.
 
 LIMITS AND PRIVACY
 Images up to 20 megapixels. Master images fit within 1600 x 1600.
-Render sizes 16-256 px. Reactive idle up to 96 px, 1-32 held frames,
-25-2000 ms per frame and up to four roles. The physical left button
-is sampled only in reactive mode. No keyboard logging, uploads or sign-in.
+Render sizes 16-256 px. Reactive idle up to 96 px, 1-128 held frames,
+25-2000 ms per frame and all 13 Windows roles. GIF import is limited to
+50 MB, 1024 source frames and 120 million aggregate source pixels.
+If the scan limit is reached, only the readable beginning can be imported.
+Older Point Drop editions may reject larger animation packages. The physical left button
+is sampled only in reactive mode. No keyboard logging, uploads, AI models or sign-in.
 Saved artwork is in %LOCALAPPDATA%\PointDrop\Library. Export backups
 before changing computers. Shared packages include editable images.
 Remove Point Drop via Settings > Apps > Installed apps.
@@ -67,3 +91,9 @@ SHORTCUTS
 Ctrl+O   Open        Ctrl+V   Paste       Ctrl+S   Save
 Ctrl+Z   Undo        Right-click on the canvas   Undo
 Ctrl+wheel   Zoom    Middle drag   Pan
+
+UPGRADING FROM THE EXPERIMENTAL AI PREVIEW
+This edition does not use or install AI. Setup removes the old bundled
+SmartSelect folder inside the application directory. If you separately
+installed an experimental pack, you can delete %LOCALAPPDATA%\PointDrop\SmartSelect
+after closing Point Drop. Do not delete the Library folder.

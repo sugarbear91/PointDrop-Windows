@@ -1,4 +1,4 @@
-import os, struct, tempfile, unittest, sys, zipfile
+import os, struct, tempfile, unittest, sys, zipfile, subprocess
 from pathlib import Path
 from unittest.mock import patch
 from PIL import Image
@@ -102,10 +102,23 @@ class WindowsTests(unittest.TestCase):
             self.assertEqual(h.pop()[1], (i, 0))
 
     def test_polygon(self):
-        result = c.polygon_cutout(self.im, [(4, 4), (24, 4), (24, 24)])
-        self.assertLess(result.width, 32)
-        with self.assertRaises(ValueError):
-            c.polygon_cutout(self.im, [])
+        points = [(4,4),(24,4),(24,24),(4,24)]
+        self.im.putpixel((10,10), (200,50,20,127))
+        original = self.im.tobytes()
+        result = c.polygon_cutout(self.im, points)
+        self.assertEqual(result.size, (21,21))
+        self.assertEqual(result.getpixel((6,6)), (200,50,20,127))
+        self.assertEqual(result.getpixel((0,0))[3],255)
+        removed = c.polygon_cutout(self.im, points, keep=False)
+        self.assertEqual(removed.size, self.im.size)
+        self.assertEqual(removed.getpixel((10,10)), (200,50,20,0))
+        self.assertEqual(removed.getpixel((3,4))[3],255)
+        self.assertEqual(removed.getpixel((4,4))[3],0)
+        self.assertEqual(self.im.tobytes(), original)
+        for points, keep in [([],True), ([(0,0),(0,0),(1,1)],True),
+                             ([(0,0),(31,0),(31,31),(0,31)],False)]:
+            with self.assertRaises(ValueError):
+                c.polygon_cutout(self.im, points, keep=keep)
 
     def test_eraser(self):
         c.erase_stroke(self.im, (26, 12), 2, (3, 12))
@@ -136,15 +149,46 @@ class WindowsTests(unittest.TestCase):
         s = w.Session()
         try:
             s.start(self.lib, self.project)
+            self.assertEqual(s.active(), "reactive")
             self.assertIsNone(s.proc.poll())
             p = s.proc
-            p.stdin.close()
+            s.detach()
+            self.assertIsNone(p.poll())
+            reopened = w.Session()
+            self.assertEqual(reopened.active(), "reactive")
+            reopened.stop()
             self.assertEqual(p.wait(timeout=5), 0)
-            s.stop()
+            self.assertIsNone(reopened.active())
             s.start(self.lib)
+            self.assertEqual(s.active(), "static")
             s.stop()
+            self.assertIsNone(s.active())
         finally:
-            s.stop()
+            w.restore()
+
+    @unittest.skipUnless(
+        os.environ.get("POINTDROP_CI_DESKTOP") == "1" and sys.platform == "win32",
+        "Disposable Windows runner only",
+    )
+    def test_cursor_survives_owner_process_exit(self):
+        # A separate Python process starts the real helper and exits. A new
+        # Session sees it and can explicitly turn it off. Test both modes.
+        code = ("from pathlib import Path; import sys; "
+                "from pointdrop import core, windows; "
+                "from pointdrop.reactive import ReactiveProject; "
+                "lib=core.Library(Path(sys.argv[1])); "
+                "s=windows.Session(); "
+                "s.start(lib, ReactiveProject(lib.path) if sys.argv[2]=='reactive' else None); "
+                "s.detach()")
+        try:
+            for mode in ("static", "reactive"):
+                subprocess.run([sys.executable, "-c", code, str(self.lib.path), mode],
+                               check=True, timeout=30)
+                self.assertEqual(w.Session().active(), mode)
+                # Same entry point as the Start-menu Restore shortcut.
+                w.restore()
+                self.assertIsNone(w.Session().active())
+        finally:
             w.restore()
 
     def test_animation_gif(self):
@@ -181,7 +225,9 @@ class WindowsTests(unittest.TestCase):
 
     def test_role_limit(self):
         with self.assertRaises(ValueError):
-            self.project.set_roles(list(w.ROLES)[:5])
+            self.project.set_roles(["Bogus"])
+        self.project.set_roles(list(w.ROLES))
+        self.assertEqual(self.project.selected_roles(), tuple(w.ROLES))
 
     def test_render_limit(self):
         self.lib.update(self.key, "big", c.canvas_image(self.im, 128), (0, 0), self.im)
@@ -197,9 +243,35 @@ class WindowsTests(unittest.TestCase):
         try:
             for role in w.ROLES:
                 self.lib.assign(role, self.key)
-            self.project.set_roles(["Normal", "Text", "Link", "Move"])
+            self.project.set_roles(list(w.ROLES))
             s.start(self.lib, self.project)
             self.assertIsNone(s.proc.poll())
         finally:
             s.stop()
+            w.restore()
+
+
+    @unittest.skipUnless(
+        os.environ.get("POINTDROP_CI_DESKTOP") == "1" and sys.platform == "win32",
+        "Disposable Windows runner only",
+    )
+    def test_frame_capacity_benchmark(self):
+        # Measure actual Win32 cursor loads and updates in a fresh process for
+        # each queue size. The shipped helper remains capped at 128 frames.
+        bench = Path(__file__).resolve().parents[1] / "test_frames.exe"
+        folder = self.root / "benchmark"
+        folder.mkdir()
+        roles = list(w.ROLES.values())
+        for i in range(len(roles)+512):
+            im = Image.new("RGBA",(96,96),(i%256,(i//256)*90,120,255))
+            (folder / f"{i}.cur").write_bytes(w.cursor_bytes(im,(0,0)))
+        try:
+            for n in (32,64,128,256,512):
+                rows = [f"{r} 1 96 0 0" for r in roles]+["0 100 96 0 0"]*n
+                (folder / "plan.txt").write_text("\n".join(rows)+"\n",encoding="ascii")
+                result = subprocess.run([str(bench),"--bench"],cwd=folder,
+                                        capture_output=True,text=True,timeout=60,check=True)
+                print(result.stdout.strip(),flush=True)
+                self.assertIn(f"frames={n} roles=13",result.stdout)
+        finally:
             w.restore()

@@ -27,7 +27,7 @@ def main():
                 app.open(sys.argv[1])
             root.mainloop()
         finally:
-            app.session.stop()
+            app.session.detach()
 
 
 if __name__ == "__main__":
