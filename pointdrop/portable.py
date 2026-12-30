@@ -7,6 +7,7 @@ import zipfile
 from pathlib import Path
 from .core import ROLES, package_entries, package_manifest, package_png, png_bytes
 from .reactive import MAX_FRAMES, MAX_ROLES, MAX_SIZE
+from .windows import ROLES as WINDOWS_ROLES
 
 PACKAGE_SUFFIXES = (".pdrop", ".pdropset", ".pdropanime")
 ANIMATION_FORMAT = "pointdrop-animation-1"
@@ -74,7 +75,7 @@ def read_animation(path):
         if (
             not isinstance(roles, list)
             or not 1 <= len(roles) <= MAX_ROLES
-            or any(not isinstance(r, str) or r not in ROLES for r in roles)
+            or any(not isinstance(r, str) or r not in WINDOWS_ROLES for r in roles)
             or len(set(roles)) != len(roles)
         ):
             raise ValueError("Invalid animation roles.")
@@ -177,9 +178,5 @@ def import_animation(project, lib, path):
         if changed:
             lib.save()
         raise
-    for frame in old["frames"]:
-        try:
-            (project.assets / (frame["id"] + ".png")).unlink(missing_ok=True)
-        except OSError:
-            pass  # harmless orphan; the new manifest is committed
+    project.discard_history(old["frames"])
     return len(new_frames)

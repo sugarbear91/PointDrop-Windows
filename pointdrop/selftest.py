@@ -47,6 +47,64 @@ def exercise(root, path):
     for name in app.pages:
         app.show(name)
         root.update()
+    app.show("Reactive")
+    root.geometry("960x625")
+    root.update()
+    grid = app.frames
+    assert grid.canvas.winfo_height() >= 90, "Frame grid is too small"
+    app.project.add_images([(Image.new("RGBA",(24,24),color), color, timing)
+                            for color,timing in (("red",150),("green",200),("blue",300),("white",400))])
+    app.frame_list([])
+    root.update()
+    assert len(grid.photos)==5 and all(grid.photos.values())
+    assert grid.columns>=3
+    def grid_event(i,state=0,grip=False):
+        x0,y0,x1,y1=grid.bounds(i)
+        return SimpleNamespace(x=x1-10 if grip else (x0+x1)//2,
+                               y=y0+10 if grip else (y0+y1)//2,state=state)
+    def grid_click(i,state=0):
+        e=grid_event(i,state)
+        grid.press(e)
+        grid.release(e)
+    grid_click(0)
+    grid_click(2,4)
+    assert grid.indices()==[0,2]
+    grid_click(1,1)
+    assert grid.indices()==[1,2]
+    grid.select([])
+    start=SimpleNamespace(x=1,y=1,state=0)
+    x0,y0,x1,y1=grid.bounds(2)
+    end=SimpleNamespace(x=x1-3,y=y1-3,state=0)
+    grid.press(start)
+    grid.drag(end)
+    grid.release(end)
+    assert grid.indices()==[0,1,2]
+    original=[f["id"] for f in app.project.data["frames"]]
+    grid.select([0])
+    start=grid_event(0,grip=True)
+    end=grid_event(2)
+    end.x=grid.bounds(2)[2]-5
+    grid.press(start)
+    grid.drag(end)
+    grid.release(end)
+    assert [f["id"] for f in app.project.data["frames"]][:3]==original[1:3]+original[:1]
+    app.undo_frames()
+    assert [f["id"] for f in app.project.data["frames"]]==original
+    grid.select_all()
+    assert grid.indices()==list(range(5))
+    app.project.set_delays(grid.indices(),125)
+    app.frame_list()
+    assert grid.delays==[125]*5
+    released=app.project.data["idle"]
+    app.project.clear()
+    app.frame_list([])
+    app.undo_frames()
+    assert len(app.project.data["frames"])==5 and app.project.data["idle"]==released
+    app.choose_roles(True)
+    assert len(app.project.selected_roles())==13
+    app.choose_roles(False)
+    assert not app.project.selected_roles()
+    app.choose_roles(True)
     app.toggle()
     root.update()
     app.toggle()

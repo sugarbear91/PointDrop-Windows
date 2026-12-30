@@ -225,7 +225,9 @@ class WindowsTests(unittest.TestCase):
 
     def test_role_limit(self):
         with self.assertRaises(ValueError):
-            self.project.set_roles(list(w.ROLES)[:5])
+            self.project.set_roles(["Bogus"])
+        self.project.set_roles(list(w.ROLES))
+        self.assertEqual(self.project.selected_roles(), tuple(w.ROLES))
 
     def test_render_limit(self):
         self.lib.update(self.key, "big", c.canvas_image(self.im, 128), (0, 0), self.im)
@@ -241,9 +243,35 @@ class WindowsTests(unittest.TestCase):
         try:
             for role in w.ROLES:
                 self.lib.assign(role, self.key)
-            self.project.set_roles(["Normal", "Text", "Link", "Move"])
+            self.project.set_roles(list(w.ROLES))
             s.start(self.lib, self.project)
             self.assertIsNone(s.proc.poll())
         finally:
             s.stop()
+            w.restore()
+
+
+    @unittest.skipUnless(
+        os.environ.get("POINTDROP_CI_DESKTOP") == "1" and sys.platform == "win32",
+        "Disposable Windows runner only",
+    )
+    def test_frame_capacity_benchmark(self):
+        # Measure actual Win32 cursor loads and updates in a fresh process for
+        # each queue size. The shipped helper remains capped at 128 frames.
+        bench = Path(__file__).resolve().parents[1] / "test_frames.exe"
+        folder = self.root / "benchmark"
+        folder.mkdir()
+        roles = list(w.ROLES.values())
+        for i in range(len(roles)+512):
+            im = Image.new("RGBA",(96,96),(i%256,(i//256)*90,120,255))
+            (folder / f"{i}.cur").write_bytes(w.cursor_bytes(im,(0,0)))
+        try:
+            for n in (32,64,128,256,512):
+                rows = [f"{r} 1 96 0 0" for r in roles]+["0 100 96 0 0"]*n
+                (folder / "plan.txt").write_text("\n".join(rows)+"\n",encoding="ascii")
+                result = subprocess.run([str(bench),"--bench"],cwd=folder,
+                                        capture_output=True,text=True,timeout=60,check=True)
+                print(result.stdout.strip(),flush=True)
+                self.assertIn(f"frames={n} roles=13",result.stdout)
+        finally:
             w.restore()

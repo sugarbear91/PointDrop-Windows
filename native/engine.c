@@ -7,8 +7,11 @@
 
 typedef struct { DWORD role; int animated; HCURSOR image; } Slot;
 static Slot slots[13];
-static HCURSOR frames[32];
-static int delays[32], count, nframes;
+#ifndef MAX_FRAMES
+#define MAX_FRAMES 128
+#endif
+static HCURSOR frames[MAX_FRAMES];
+static int delays[MAX_FRAMES], count, nframes;
 
 static int valid_role(DWORD id) {
     switch (id) {
@@ -42,12 +45,12 @@ static int load_plan(void) {
             slots[count++].image=h;
             animated+=opt;
         } else {
-            if (nframes>=32 || opt<25 || opt>2000) return 0;
+            if (nframes>=MAX_FRAMES || opt<25 || opt>2000) return 0;
             delays[nframes]=opt;
             frames[nframes++]=h;
         }
     }
-    int ok=feof(f) && count && animated<=4 && (!!animated==!!nframes);
+    int ok=feof(f) && count && animated<=13 && (!!animated==!!nframes);
     fclose(f);
     return ok;
 }

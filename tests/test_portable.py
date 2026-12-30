@@ -52,6 +52,18 @@ class PortableTests(unittest.TestCase):
         self.assertEqual(len(self.dest.data["items"]), 1)
         self.assertEqual(len(list(self.target.assets.glob("*.png"))), 2)
 
+    def test_full_capacity_round_trip(self):
+        from pointdrop.windows import ROLES
+        from pointdrop.reactive import MAX_FRAMES
+        self.project.set_roles(list(ROLES))
+        self.project.add_images([(self.idle,str(i),100) for i in range(MAX_FRAMES-2)])
+        export_animation(self.project,self.lib,self.file)
+        import_animation(self.target,self.dest,self.file)
+        self.assertEqual(len(self.target.data["frames"]),MAX_FRAMES)
+        self.assertEqual(self.target.selected_roles(),tuple(ROLES))
+        self.assertEqual(len(list(self.target.assets.glob("*.png"))),MAX_FRAMES)
+        self.assertFalse(self.target.can_undo())
+
     def test_malformed_animation_does_not_replace_configuration(self):
         export_animation(self.project, self.lib, self.file)
         import_animation(self.target, self.dest, self.file)

@@ -16,10 +16,14 @@ Future official builds will include GitHub-signed build provenance. See [signatu
 
 ## Current development preview
 
-The v0.2.0-beta.8 manual editor candidate drops the experimental AI pipeline.
+The v0.2.0-beta.9 manual editor candidate drops the experimental AI pipeline.
 It adds **Cut out to keep** and **Cut out to remove**, with connected outline
 points, an Apply button and a smoother divider. Applied cursors now stay active when the editor closes; Restore Windows turns them off. The public download above
 remains the original tested release until the new candidate is accepted.
+Beta 9 expands Reactive to a scrollable thumbnail grid, 128 frames, all 13
+supported Windows roles, bulk selection, timing and reordering, Clear all
+and Undo. Oversized GIFs can be fitted across the entire animation or
+trimmed to available slots. No AI or new runtime dependencies.
 
 ## Try it in a minute
 
@@ -32,11 +36,11 @@ remains the original tested release until the new candidate is accepted.
 | --- | --- |
 | Clean up a detailed photo | Ctrl + wheel, middle drag, brush slider, right-click undo |
 | Keep two revisions | My cursors → Edit → Save copy |
-| Use a Tom at rest and a Jerry on click | Reactive → Tom under Released → Jerry under Held → Use only this → Start reactive |
+| Use a Tom at rest and a Jerry on click | Reactive → Tom under Released → Jerry under Held → Use only → Start reactive |
 | Move a Linux collection over USB | Import .pdrop, .pdropset or .pdropanime |
 | Use a Windows cursor file elsewhere | Create → Export .cur |
 
-**Limits.** Windows supplies 13 supported roles. App-specific cursors, secure desktops and some web content can ignore changes. Reactive mode samples the physical left button. Very short clicks may be missed. High-DPI rendering and oversized cursors need real-device testing. Beta 8 changes survive editor exit during the current Windows login session; Windows can reset them on theme changes or sign-out. Saved artwork and assignments survive restart.
+**Limits.** Windows supplies 13 supported roles. App-specific cursors, secure desktops and some web content can ignore changes. Reactive mode samples the physical left button. Very short clicks may be missed. High-DPI rendering and oversized cursors need real-device testing. Beta 8 and later changes survive editor exit during the current Windows login session; Windows can reset them on theme changes or sign-out. Saved artwork and assignments survive restart.
 
 ## Share a cursor
 
@@ -46,7 +50,7 @@ remains the original tested release until the new candidate is accepted.
 | `.pdropset` | A collection of cursors and role assignments |
 | `.pdropanime` | Released artwork, held frames and playback settings |
 
-Export the package, move it to the other computer and import it in Point Drop. Check the assignments before applying them. Supported pointer shapes vary by platform.
+Export the package, move it to the other computer and import it in Point Drop. Check the assignments before applying them. Supported pointer shapes vary by platform. Animations above older applications’ frame or role limits require a compatible version.
 
 ## For testers and developers
 

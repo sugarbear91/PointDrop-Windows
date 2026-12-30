@@ -17,3 +17,11 @@ Record the build, Windows version, processor type, display scaling and result fo
 For errors include steps, expected behavior and actual behavior. Use a disposable test image. Follow SECURITY.md for sensitive issues.
 
 - [ ] Apply roles, close the editor with X, and check the pointer remains. Reopen, verify Roles active, and Restore Windows. Repeat with reactive animation; test the Start-menu Restore Windows pointers shortcut while the editor is closed.
+
+- [ ] Reactive: import 128 frames; check thumbnails and effective durations,
+  scroll, Ctrl/Shift select, box-select, drag grip, bulk timing/delete,
+  Clear all and Undo. Confirm released cursor stays unchanged. Test a
+  longer transparent GIF with Fit, Keep first and Cancel, speed and loops.
+- [ ] Select all 13 roles, then deselect all and choose a subset. Hold the
+  left button for several loops and release. Measure responsiveness and
+  battery/CPU impact on a real laptop with 128 frames at 25–100 ms.

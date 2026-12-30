@@ -21,6 +21,13 @@ edge smoothing will ship in the manual editor.
 - Keep static and reactive cursors active after closing the editor; Restore Windows explicitly stops either mode.
 - Test closing, reopening, recovery shortcut, upgrade and uninstall on physical Windows hardware. No startup task or permanent registry writes.
 
+## v0.2.0-beta.9: reactive workspace
+- Thumbnail frame grid, selection rectangle, multi-select, reorder, bulk
+  timing, delete, Clear all and Undo; no interactive preview.
+- Raise held frame capacity to 128 and role capacity to 13. Benchmark 32,
+  64, 128, 256 and 512 at 96 px on Windows CI, and validate on a laptop.
+- Fit or trim oversized GIFs; keep runtime lean and offline.
+
 ## Later
 - Validate display scaling, multiple monitors, keyboard navigation,
   recovery, battery impact and performance on Windows 11.

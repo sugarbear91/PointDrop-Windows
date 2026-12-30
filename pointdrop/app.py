@@ -6,7 +6,8 @@ from tkinter import ttk, filedialog as fd, messagebox as msg, simpledialog
 from tkinterdnd2 import DND_FILES
 from PIL import Image, ImageTk, ImageGrab
 from . import core, windows, portable, __version__
-from .reactive import ReactiveProject
+from .reactive import ReactiveProject, MAX_FRAMES, MAX_SIZE, read_gif
+from .frame_grid import FrameGrid
 from .editor import Editor, CUTOUT_MODES
 from .profile import DATA
 
@@ -119,7 +120,7 @@ class App:
         root.bind("<Control-v>", self.paste)
         root.bind(
             "<Control-z>",
-            lambda e: self.editor.undo() if self.current == "Create" else None,
+            lambda e: self.editor.undo() if self.current == "Create" else (self.undo_frames() if self.current == "Reactive" else None),
         )
         root.bind(
             "<Control-s>", lambda e: self.save() if self.current == "Create" else None
@@ -214,9 +215,9 @@ class App:
             background=[("selected", "#2264a1")],
             foreground=[("selected", "white")],
         )
-        self.frames.config(
-            bg=field, fg=ink, selectbackground="#2264a1", selectforeground="white"
-        )
+        self.frames.theme(bg, field, ink, edge, "#2888d6")
+        self.role_menu.configure(bg=field, fg=ink, activebackground=accent,
+                                 activeforeground="#092942", selectcolor="#2385ce")
         self.root.option_add("*TCombobox*Listbox.background", field)
         self.root.option_add("*TCombobox*Listbox.foreground", ink)
 
@@ -240,7 +241,7 @@ class App:
                 "Create": "Ctrl + scroll to zoom   •   Middle drag to pan   •   Right-click to undo",
                 "My cursors": "Double-click a cursor to edit the saved master.",
                 "Cursor roles": "Assignments are saved locally. Apply again after changes.",
-                "Reactive": "Hold the left mouse button to play. Release to return to the idle image.",
+                "Reactive": "Click or Ctrl/Shift-click frames; drag a selection box or drag the ≡ grip to reorder.",
                 "Settings": "Windows 11 x64   •   Offline",
             }[name]
         )
@@ -598,6 +599,7 @@ class App:
         for name, v in self.checks.items():
             v.set(name in self.project.selected_roles())
         self.speed.set(self.project.data["speed"])
+        self.update_role_count()
         self.frame_list()
 
     def roles(self, p):
@@ -632,66 +634,61 @@ class App:
 
     def reactive(self, p):
         label(p, "Reactive cursor", "Title.TLabel")
-        label(
-            p, "Released   •   Idle cursor and click point, up to 96 px", "Bold.TLabel"
-        )
-        self.idle = ttk.Combobox(p, state="readonly")
-        self.idle.pack(fill="x")
+        released = row(p)
+        ttk.Label(released, text="Released", style="Bold.TLabel").pack(side="left", padx=(0,8))
+        self.idle = ttk.Combobox(released, state="readonly")
+        self.idle.pack(side="left", fill="x", expand=True)
         self.idle.bind(
             "<<ComboboxSelected>>",
             lambda e: self.project.set_idle(self.keys[self.idle.current()]),
         )
-        label(p, "Held   •   One image or a sequence of up to 32 frames", "Bold.TLabel")
+        summary = row(p)
+        self.frame_summary = tk.StringVar(value="Held frames")
+        ttk.Label(summary, textvariable=self.frame_summary, style="Bold.TLabel").pack(side="left")
+        self.speed = tk.StringVar()
+        speed = ttk.Combobox(summary, state="readonly", values=(25,50,75,100,125,150,175,200),
+                             width=4, textvariable=self.speed)
+        speed.pack(side="right")
+        ttk.Label(summary,text="Speed %").pack(side="right",padx=5)
+        speed.bind("<<ComboboxSelected>>", self.change_speed)
+
         bar = ttk.Frame(p)
         bar.pack(fill="x")
-        self.pressed = ttk.Combobox(bar, state="readonly", width=20)
+        self.pressed = ttk.Combobox(bar, state="readonly", width=16)
         self.pressed.pack(side="left", fill="x", expand=True)
         for t, f in [
-            ("Use only this", lambda: self.add(True)),
+            ("Use only", lambda: self.add(True)),
             ("Append", self.add),
-            ("Add GIF…", self.gif),
+            ("Images…", self.add_images),
+            ("GIF…", self.gif),
         ]:
             button(bar, t, f).pack(side="left", padx=(4, 0))
-        self.frames = tk.Listbox(
-            p,
-            height=3,
-            font=("Segoe UI", 10),
-            exportselection=False,
-            bd=0,
-            highlightthickness=0,
-        )
+
+        self.frames = FrameGrid(p, self.frame_selection, self.reorder_frames,
+                                self.remove, self.delay)
         self.frames.pack(fill="both", expand=True, pady=4)
-        self.frames.bind("<Double-1>", lambda e: self.delay())
-        r = row(
-            p,
-            ("Up", lambda: self.move(-1)),
-            ("Down", lambda: self.move(1)),
-            ("Delay…", self.delay),
-            ("Remove", self.remove),
-        )
-        self.speed = tk.StringVar()
-        ttk.Label(r, text="Speed %").pack(side="left", padx=5)
-        speed = ttk.Combobox(
-            r,
-            state="readonly",
-            values=(25, 50, 75, 100, 125, 150, 175, 200),
-            width=5,
-            textvariable=self.speed,
-        )
-        speed.pack(side="left")
-        speed.bind(
-            "<<ComboboxSelected>>", lambda e: self.project.set_speed(self.speed.get())
-        )
-        label(p, "React on these roles  ·  Select up to four", "Bold.TLabel")
-        area = ttk.Frame(p)
-        area.pack(fill="x")
+        edits = row(p)
+        self.edit_buttons = {}
+        for title, fn in [
+            ("Earlier",lambda: self.move(-1)), ("Later",lambda: self.move(1)),
+            ("Timing…",self.delay), ("All timing…",lambda: self.delay(True)),
+            ("Delete",self.remove), ("Clear all",self.clear_frames), ("Undo",self.undo_frames)
+        ]:
+            btn=button(edits,title,fn)
+            btn.pack(side="left",padx=(0,4))
+            self.edit_buttons[title]=btn
+        rolebar = row(p)
+        self.role_count = tk.StringVar(value="Reactive roles")
+        roles = ttk.Menubutton(rolebar,textvariable=self.role_count)
+        roles.pack(side="left")
+        self.role_menu = tk.Menu(roles,tearoff=False)
+        roles.configure(menu=self.role_menu)
         self.checks = {}
-        for i, name in enumerate(windows.ROLES):
+        for name in windows.ROLES:
             v = self.checks[name] = tk.BooleanVar()
-            ttk.Checkbutton(area, text=name, variable=v, command=self.set_roles).grid(
-                row=i // 4, column=i % 4, sticky="w", pady=1
-            )
-            area.columnconfigure(i % 4, weight=1)
+            self.role_menu.add_checkbutton(label=name,variable=v,command=self.set_roles)
+        button(rolebar,"Select all",lambda: self.choose_roles(True)).pack(side="left",padx=4)
+        button(rolebar,"Deselect all",lambda: self.choose_roles(False)).pack(side="left")
         bar = row(p)
         button(bar, "Start reactive", lambda: self.apply(True), True).pack(side="left")
         button(bar, "Stop", self.stop).pack(side="left", padx=5)
@@ -700,77 +697,177 @@ class App:
             side="right", padx=5
         )
 
+    def update_role_count(self):
+        self.role_count.set(f"Reactive roles  ·  {len(self.project.selected_roles())}/{len(windows.ROLES)}")
+
+    def choose_roles(self, all_roles):
+        self.project.set_roles(list(windows.ROLES) if all_roles else [])
+        for name, value in self.checks.items():
+            value.set(all_roles)
+        self.update_role_count()
+
     def set_roles(self):
         try:
             self.project.set_roles([n for n, v in self.checks.items() if v.get()])
         finally:
             for n, v in self.checks.items():
                 v.set(n in self.project.selected_roles())
+            self.update_role_count()
 
-    def frame_list(self, idx=0):
-        self.frames.delete(0, "end")
-        for i, f in enumerate(self.project.data["frames"]):
-            self.frames.insert(
-                "end", f"  {i + 1}     {f['name']}    ·    {f['delay']} ms"
-            )
-        if self.frames.size():
-            idx = min(idx, self.frames.size() - 1)
-            self.frames.selection_set(idx)
-            self.frames.see(idx)
+    def frame_selection(self):
+        frames = self.project.data["frames"]
+        total = sum(self.project.effective_delay(f) for f in frames)
+        count = len(self.frames.indices())
+        self.frame_summary.set(f"Held {len(frames)}/{MAX_FRAMES}  ·  {total/1000:.2f} s  ·  {count} selected")
+        for title in ("Earlier","Later","Timing…","Delete"):
+            self.edit_buttons[title].configure(state="normal" if count else "disabled")
+        for title in ("All timing…","Clear all"):
+            self.edit_buttons[title].configure(state="normal" if frames else "disabled")
+        self.edit_buttons["Undo"].configure(state="normal" if self.project.can_undo() else "disabled")
 
-    def index(self):
-        if not self.frames.curselection():
-            raise ValueError("Choose a frame first.")
-        return self.frames.curselection()[0]
+    def frame_list(self, selected=None, reveal=False):
+        self.frames.set_frames(self.project.data["frames"], self.project.frame_image,
+                               self.project.effective_delay, selected, reveal)
+
+    def change_speed(self, _=None):
+        self.project.set_speed(self.speed.get())
+        self.frame_list()
+
+    def indices(self):
+        selected = self.frames.indices()
+        if not selected:
+            raise ValueError("Choose one or more frames first.")
+        return selected
 
     def move(self, delta):
-        self.frame_list(self.project.move(self.index(), delta))
+        self.frame_list(self.project.move_many(self.indices(),delta), True)
+
+    def reorder_frames(self, indices, before):
+        self.frame_list(self.project.reorder(indices,before), True)
 
     def remove(self):
-        i = self.index()
-        self.project.remove(i)
-        self.frame_list(i)
+        self.project.remove_many(self.indices())
+        self.frame_list([])
 
-    def delay(self):
-        i = self.index()
-        f = self.project.data["frames"][i]
+    def clear_frames(self):
+        if self.project.data["frames"] and msg.askyesno(
+            "Clear held frames", "Remove all held frames? The released cursor stays. You can Undo.",
+            parent=self.root
+        ):
+            self.project.clear()
+            self.frame_list([])
+
+    def undo_frames(self):
+        if self.project.undo_frames():
+            self.frame_list([])
+            self.status.set("Frame edit undone.")
+        else:
+            self.status.set("No earlier frame edit.")
+
+    def delay(self, all_frames=False):
+        indices = list(range(len(self.project.data["frames"]))) if all_frames else self.indices()
+        if not indices:
+            return
+        f = self.project.data["frames"][indices[0]]
         n = simpledialog.askinteger(
-            "Frame delay",
-            "Milliseconds",
-            initialvalue=f["delay"],
-            minvalue=25,
-            maxvalue=2000,
+            "Frame duration", f"Base milliseconds for {len(indices)} frame(s), before speed %",
+            initialvalue=f["delay"], minvalue=25, maxvalue=2000, parent=self.root,
         )
-        if n:
-            self.project._replace_frames(
-                [
-                    dict(x, delay=n) if j == i else x
-                    for j, x in enumerate(self.project.data["frames"])
-                ]
-            )
-            self.frame_list(i)
+        if n is not None:
+            self.project.set_delays(indices,n)
+            self.frame_list()
+
+    def append_decoded(self, frames):
+        start = len(self.project.data["frames"])
+        self.project.add_images(frames)
+        self.frame_list(range(start,len(self.project.data["frames"])),True)
+
+    def add_images(self):
+        paths = fd.askopenfilenames(filetypes=[("Still images","*.png *.jpg *.jpeg *.bmp *.webp *.ico *.tif *.tiff")])
+        if not paths:
+            return
+        remaining = MAX_FRAMES-len(self.project.data["frames"])
+        if remaining <= 0:
+            raise ValueError("The frame queue is full. Remove some frames first.")
+        if len(paths) > remaining:
+            if not msg.askyesno("Frame limit",f"Only {remaining} slots remain. Keep the first {remaining} images?",
+                                parent=self.root):
+                return
+            paths = paths[:remaining]
+        images = [(core.canvas_image(core.load_image(path), MAX_SIZE),Path(path).stem,100)
+                  for path in paths]
+        self.append_decoded(images)
+
+    def gif_options(self, decoded, remaining):
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Fit GIF to available frames")
+        dialog.transient(self.root)
+        content = ttk.Frame(dialog,padding=16)
+        content.pack(fill="both",expand=True)
+        n = len(decoded.frames)
+        if decoded.complete:
+            description = (f"This GIF has {n} frames. Your queue has room for {remaining}.\n"
+                           "Fit samples across the whole animation and combines frame delays.\n"
+                           "Keep first ends the animation early.")
+        else:
+            description = (f"The GIF exceeded the safe scan limit. {n} frames were read.\n"
+                           "Fitting the entire animation is unavailable. Keep the readable beginning or cancel.")
+        ttk.Label(content,text=description,wraplength=390,justify="left").pack(anchor="w",pady=(0,12))
+        answer = [None]
+        def choose(value):
+            answer[0]=value
+            dialog.destroy()
+        if decoded.complete:
+            button(content,f"Fit to {remaining} frames",lambda: choose("fit"),True).pack(fill="x",pady=3)
+        button(content,f"Keep first {min(n,remaining)} frames",lambda: choose("first")).pack(fill="x",pady=3)
+        button(content,"Cancel",lambda: choose(None)).pack(fill="x",pady=3)
+        dialog.protocol("WM_DELETE_WINDOW",lambda: choose(None))
+        dialog.bind("<Escape>",lambda e: choose(None))
+        dialog.grab_set()
+        self.root.wait_window(dialog)
+        return answer[0]
 
     def gif(self):
+        remaining = MAX_FRAMES - len(self.project.data["frames"])
+        if remaining <= 0:
+            raise ValueError("The frame queue is full. Remove some frames first.")
         path = fd.askopenfilename(filetypes=[("GIF animation", "*.gif")])
-        if path:
-            self.project.add_gif(path)
-            self.frame_list()
+        if not path:
+            return
+        self.root.configure(cursor="watch")
+        self.root.update_idletasks()
+        try:
+            decoded = read_gif(path)
+        finally:
+            self.root.configure(cursor="")
+        if decoded.complete and len(decoded.frames) <= remaining:
+            self.append_decoded(decoded.frames)
+            return
+        choice = self.gif_options(decoded,remaining)
+        if choice is None:
+            return
+        frames = decoded.choose(remaining,choice)
+        self.append_decoded(frames)
+        if choice == "fit":
+            clipped = sum(f[2] for f in frames) != sum(f[2] for f in decoded.frames)
+            self.status.set(f"Fitted GIF to {len(frames)} frames."
+                            + (" Long combined delays capped at 2000 ms." if clipped else " Duration retained."))
+        else:
+            self.status.set(f"Imported the first {len(frames)} frames.")
 
     def add(self, replace=False):
         k = self.keys[self.pressed.current()]
         if not k:
             raise ValueError("Select the held image first.")
         if (
-            replace
-            and self.frames.size() > 1
-            and not msg.askyesno(
-                "Replace sequence", "Replace all frames with this image?"
-            )
+            replace and self.project.data["frames"]
+            and not msg.askyesno("Replace sequence", "Replace all held frames with this image? You can Undo.",
+                                 parent=self.root)
         ):
             return
         fn = self.project.set_pressed if replace else self.project.add_image
         fn(self.lib.master(k), self.lib.data["items"][k]["name"])
-        self.frame_list(len(self.project.data["frames"]) - 1)
+        self.frame_list([len(self.project.data["frames"])-1], True)
 
     def settings(self, p):
         label(p, "Settings", "Title.TLabel")
@@ -831,5 +928,6 @@ class App:
         if not self.discard():
             return
         self.session.detach()
+        self.project.discard_history()
         self.editor.history.close()
         self.root.destroy()

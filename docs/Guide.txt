@@ -1,4 +1,4 @@
-POINT DROP  |  Windows 11 x64  |  v0.2.0 Beta 8
+POINT DROP  |  Windows 11 x64  |  v0.2.0 Beta 9
 
 GET STARTED
 Run the Setup.exe from the Windows repository. The installer contains the
@@ -41,11 +41,23 @@ have no direct Windows equivalent and are ignored by the Windows engine.
 RAT WHEN RELEASED, CAT WHEN HELD
 1. Save a rat and a cat. Choose 48 px for the rat to start.
 2. In Reactive, choose the rat under Released. Under Held choose the cat,
-   then Use only this. The list below should show exactly one cat frame.
+   then Use only. The grid below should show exactly one cat frame.
 3. Select Normal. Add Link and Text if you want the same pair on those
    roles. Choose Start reactive. Hold the left mouse button, then release.
-4. For a sequence, append images or a GIF. Adjust frame order, delay or
-   playback speed. Changes take effect the next time you start.
+4. Append saved images, import several Images at once, or import a GIF.
+   Each tile shows the actual frame and duration at the selected speed.
+   Ctrl-click toggles tiles, Shift-click selects a range, drag a selection
+   rectangle, or press Ctrl+A. Drag the corner grip to reorder selected
+   tiles, or use Earlier/Later. Double-click a frame or use Timing to
+   edit selected durations; All timing applies to every frame.
+   Delete removes selected frames; Clear all leaves the released cursor
+   untouched. Undo (Ctrl+Z) restores up to 12 frame edits this session.
+   Select all roles or choose individual roles from the dropdown.
+   Start reactive to apply; changes take effect on the next Start.
+   Oversized GIF: Fit samples the entire GIF and combines frame delays
+   (capped at 2000 ms); Keep first truncates; Cancel changes nothing.
+   Speed changes playback speed. While held, the sequence loops; release
+   returns to the released cursor. No active preview is necessary.
 5. Export animation (.pdropanime) separately from your cursor collection.
    Importing another animation replaces the current sequence after confirmation.
 
@@ -65,8 +77,11 @@ scale large pointers differently across displays.
 
 LIMITS AND PRIVACY
 Images up to 20 megapixels. Master images fit within 1600 x 1600.
-Render sizes 16-256 px. Reactive idle up to 96 px, 1-32 held frames,
-25-2000 ms per frame and up to four roles. The physical left button
+Render sizes 16-256 px. Reactive idle up to 96 px, 1-128 held frames,
+25-2000 ms per frame and all 13 Windows roles. GIF import is limited to
+50 MB, 1024 source frames and 120 million aggregate source pixels.
+If the scan limit is reached, only the readable beginning can be imported.
+Older Point Drop editions may reject larger animation packages. The physical left button
 is sampled only in reactive mode. No keyboard logging, uploads, AI models or sign-in.
 Saved artwork is in %LOCALAPPDATA%\PointDrop\Library. Export backups
 before changing computers. Shared packages include editable images.

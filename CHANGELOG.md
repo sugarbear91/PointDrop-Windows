@@ -1,5 +1,17 @@
 # Release history
 
+## 0.2.0-beta.9 · Reactive workspace
+
+- Actual thumbnails, frame duration and scrollable queue; click, Ctrl/Shift,
+  drag a selection box, Ctrl+A, reorder via grip, edit timing in bulk.
+- Clear all affects held frames only; 12 frame edits can be undone per session.
+- 128 held frames, all 13 supported Windows roles; Select all / Deselect all.
+- GIF fit samples the whole source and combines delays; Keep first and Cancel
+  remain alternatives. Bounded decode protects against oversized imports.
+- Same offline runtime, native helper, and persistent cursor behavior.
+- Automated native capacity checks at 32, 64, 128, 256 and 512 frames;
+  production remains limited to 128 pending physical-device testing.
+
 ## 0.2.0-beta.8 · Persistent login-session cursors
 
 - Closing the editor keeps static and reactive cursors active. Reopening detects the existing session; Restore Windows (including the Start-menu shortcut) stops it.
