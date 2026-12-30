@@ -99,6 +99,9 @@ def main():
         summary["error"]=str(exc)[:400]
     (args.output/"security-report.json").write_text(json.dumps(summary,indent=2),encoding="utf-8")
     print(f"OSV audit: {summary['status']}; {len(packages)} Python packages; advisories={summary['known_advisories']}")
+    for p in packages:
+        print(f"DEPENDENCY {p['name']}=={p['version']} sha256={p['sha256']} advisories={','.join(p.get('advisories',[])) or 'none reported'}")
+
     return 2 if args.strict and summary["status"]!="no_known_advisories" else 0
 
 
