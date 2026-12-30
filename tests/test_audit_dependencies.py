@@ -40,3 +40,20 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(audit.query_osv(packages,post),[["GHSA-1","GHSA-2"],[]])
         self.assertEqual(requests[0]["queries"][0]["version"],"6.22.3")
         self.assertEqual(requests[1]["queries"][0]["page_token"],"next")
+
+
+    def test_scoped_mitigation_only(self):
+        name,version,digest,ident=audit.REVIEWED_PILLOW
+        approved={"name":name,"version":version,"sha256":digest,"advisories":[ident]}
+        reviewed, unmitigated = audit.classify([approved])
+        self.assertEqual(len(reviewed),1)
+        self.assertFalse(reviewed[0]["verified"])
+        self.assertEqual(unmitigated,[])
+        for package in ({**approved,"version":"13.0.1"},
+                        {**approved,"sha256":"0"*64},
+                        {**approved,"name":"different"},
+                        {**approved,"advisories":["GHSA-new"]}):
+            self.assertEqual(len(audit.classify([package])[1]),1)
+        reviewed, unmitigated = audit.classify([{**approved,"advisories":[ident,"GHSA-new"]}])
+        self.assertEqual(len(reviewed),1)
+        self.assertEqual(len(unmitigated),1)

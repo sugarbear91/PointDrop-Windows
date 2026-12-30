@@ -72,11 +72,40 @@ def post_osv(body):
         return json.load(reply)
 
 
+# Reviewed only for this exact upstream wheel, advisory and runtime mitigation.
+# Never generalize the exception to other versions, hashes, or advisories.
+REVIEWED_PILLOW = (
+    "pillow", "13.0.0",
+    "ff3fe9eb621fbb9db4c4be33ab946f6bac5f98ab50ca8d3260503653656c961b",
+    "GHSA-rr9w-vmjp-9cg9",
+)
+MITIGATION = {
+    "advisory": REVIEWED_PILLOW[-1],
+    "source": "https://github.com/advisories/GHSA-rr9w-vmjp-9cg9",
+    "reason": "The advisory concerns ImageMath integer arithmetic, which Point Drop does not use. No fixed upstream release was available at review.",
+    "required": "Exclude PIL.ImageMath and PIL._imagingmath from the frozen application, reject matching files in the distribution, and verify both modules are unimportable in the installed application.",
+    "verified": False,
+}
+
+
+def classify(packages):
+    reviewed = []
+    unmitigated = []
+    for p in packages:
+        for ident in p.get("advisories", []):
+            record = (p["name"], p["version"], p["sha256"], ident)
+            if record == REVIEWED_PILLOW:
+                reviewed.append(dict(MITIGATION, package=p["name"], version=p["version"], sha256=p["sha256"]))
+            else:
+                unmitigated.append({"name": p["name"], "version": p["version"], "advisory": ident})
+    return reviewed, unmitigated
+
+
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("report",type=Path)
     parser.add_argument("output",type=Path)
-    parser.add_argument("--strict",action="store_true",help="Require successful scan with no known PyPI advisories")
+    parser.add_argument("--strict",action="store_true",help="Require a successful scan with no unreviewed advisories; reviewed exclusions must pass frozen verification")
     args=parser.parse_args()
     packages=inventory(json.loads(args.report.read_text(encoding="utf-8-sig")))
     args.output.mkdir(parents=True,exist_ok=True)
@@ -86,13 +115,16 @@ def main():
         encoding="utf-8")
     summary={"checked_utc":datetime.now(timezone.utc).isoformat(),"provider":"OSV PyPI",
              "packages":packages,"scope":"Python distributions only; no native binary, malware, or legal/license clearance",
-             "status":"unavailable","known_advisories":None}
+             "status":"unavailable","known_advisories":None,"unmitigated_advisories":None,"mitigations":[]}
     try:
         results=query_osv(packages,post_osv)
         for package,ids in zip(packages,results):
             package["advisories"]=ids
         count=sum(len(ids) for ids in results)
-        summary.update(status="advisories_found" if count else "no_known_advisories",known_advisories=count)
+        reviewed, unmitigated=classify(packages)
+        status="advisories_found" if unmitigated else "mitigation_required" if reviewed else "no_known_advisories"
+        summary.update(status=status,known_advisories=count,unmitigated_advisories=len(unmitigated),
+                       mitigations=reviewed,unreviewed=unmitigated)
     except Exception as exc:
         # A failed online scan is NOT a clean scan. Development builds may still
         # run locally for testing, but the strict release check blocks publication.
@@ -102,7 +134,7 @@ def main():
     for p in packages:
         print(f"DEPENDENCY {p['name']}=={p['version']} sha256={p['sha256']} advisories={','.join(p.get('advisories',[])) or 'none reported'}")
 
-    return 2 if args.strict and summary["status"]!="no_known_advisories" else 0
+    return 2 if args.strict and summary["status"] not in ("no_known_advisories","mitigation_required") else 0
 
 
 if __name__=="__main__":

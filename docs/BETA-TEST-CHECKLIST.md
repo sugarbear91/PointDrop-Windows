@@ -1,4 +1,4 @@
-# Windows 11 acceptance checklist
+# Windows 11 v0.1.0 desktop acceptance checklist
 
 Record the build, Windows version, processor type, display scaling and result for each section. Automated Windows Server results do not complete these desktop tests.
 
@@ -11,7 +11,7 @@ Record the build, Windows version, processor type, display scaling and result fo
 - [ ] Apply Normal, Link, Text and Move separately. Clear one and reapply. Try Notepad, Explorer and a browser. Restore the original Windows scheme.
 - [ ] Test rat released and cat held. Add a GIF and try multiple roles, quick clicks, long presses and a drag across windows.
 - [ ] Minimize, restore, exit, reopen and restart the computer. Activation should require a manual action.
-- [ ] Export a CUR. Round-trip a .pdrop, .pdropset and .pdropanime with Linux. Confirm imports never auto-activate.
+- [ ] Export a CUR. Round-trip a .pdrop, .pdropset and .pdropanime with Linux using compatible frame and role limits. Confirm imports never auto-activate.
 - [ ] Reinstall and uninstall. Verify the library survives and no helper remains after normal exit.
 
 For errors include steps, expected behavior and actual behavior. Use a disposable test image. Follow SECURITY.md for sensitive issues.

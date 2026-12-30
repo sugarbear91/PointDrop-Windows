@@ -41,7 +41,7 @@ class App:
         self.lib = core.Library(path)
         self.project = ReactiveProject(path)
         self.session = windows.Session()
-        root.title("Point Drop   •   Windows beta")
+        root.title(f"Point Drop   •   Windows 11 · v{__version__}")
         # Keep controls within the work area on scaled laptop displays.
         scale = min(
             root.winfo_fpixels("1i") / 96,

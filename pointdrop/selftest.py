@@ -1,12 +1,19 @@
 """Run the packaged UI on synthetic data without changing any system cursor."""
 
 import os
+import sys
+import importlib.util
 from types import SimpleNamespace
 from PIL import Image, ImageDraw
 from .app import App
 
 
 def exercise(root, path):
+    if getattr(sys, "frozen", False):
+        # Required release mitigation for GHSA-rr9w-vmjp-9cg9. Check both
+        # the Python wrapper and the native arithmetic extension.
+        for module in ("PIL.ImageMath", "PIL._imagingmath"):
+            assert importlib.util.find_spec(module) is None, f"Excluded module is present: {module}"
     app = App(root, path)
     errors = []
     root.report_callback_exception = lambda t, v, tb: errors.append(str(v))

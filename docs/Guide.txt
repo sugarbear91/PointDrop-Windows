@@ -1,4 +1,4 @@
-POINT DROP  |  Windows 11 x64  |  v0.2.0 Beta 9
+POINT DROP  |  Windows 11 x64  |  v0.1.0
 
 GET STARTED
 Run the Setup.exe from the Windows repository. The installer contains the

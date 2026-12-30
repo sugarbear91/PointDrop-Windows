@@ -1,6 +1,15 @@
 # Release history
 
-## 0.2.0-beta.9 · Reactive workspace
+## 0.1.0 · First official Windows release
+
+- Promotes the accepted manual-editor and reactive Beta 9 build to the first official v0.1.0 release.
+- Combines the manual cutouts, persistent pointers and expanded Reactive workspace described in the development history below.
+- Includes SHA-256 checksums, a SHA-256-pinned dependency lock, a required OSV dependency audit with verified ImageMath exclusion and signed GitHub build provenance.
+- Retains v0.1.0-beta.1 as an archived prerelease. Internal 0.2.0 beta numbers were development candidates, not public version tags.
+
+### Development history (pre-release candidates)
+
+### 0.2.0-beta.9 · Reactive workspace
 
 - Actual thumbnails, frame duration and scrollable queue; click, Ctrl/Shift,
   drag a selection box, Ctrl+A, reorder via grip, edit timing in bulk.
@@ -12,13 +21,13 @@
 - Automated native capacity checks at 32, 64, 128, 256 and 512 frames;
   production remains limited to 128 pending physical-device testing.
 
-## 0.2.0-beta.8 · Persistent login-session cursors
+### 0.2.0-beta.8 · Persistent login-session cursors
 
 - Closing the editor keeps static and reactive cursors active. Reopening detects the existing session; Restore Windows (including the Start-menu shortcut) stops it.
 - Static helper sleeps until stopped. Reactive animation continues locally without the editor. No permanent registry changes or startup task.
 - Setup stops the old helper and restores the Windows scheme before update or uninstall.
 
-## 0.2.0-beta.7 · Manual editing preview
+### 0.2.0-beta.7 · Manual editing preview
 
 - Two explicit click-to-outline modes: Cut out to keep and Cut out to remove. Apply commits a hard-edged cutout, Clear cancels it, and Undo restores the image.
 - Solid connecting lines and a dashed live guide to the mouse and first point.

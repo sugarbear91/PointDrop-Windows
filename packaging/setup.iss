@@ -1,8 +1,8 @@
 [Setup]
 AppId=Sugarbear91.PointDrop.Windows
 AppName=Point Drop
-AppVersion=0.2.0-beta.9
-VersionInfoVersion=0.2.0.8
+AppVersion=0.1.0
+VersionInfoVersion=0.1.0.0
 AppPublisher=Point Drop contributors
 AppPublisherURL=https://github.com/sugarbear91/PointDrop-Windows
 DefaultDirName={localappdata}\Programs\Point Drop
@@ -16,7 +16,7 @@ MinVersion=10.0.22000
 UninstallDisplayIcon={app}\PointDrop.exe
 SetupIconFile=..\build\pointdrop.ico
 OutputDir=..\output
-OutputBaseFilename=PointDrop-Windows-11-x64-0.2.0-beta.9-Setup
+OutputBaseFilename=PointDrop-Windows-11-x64-0.1.0-Setup
 WizardStyle=modern
 Compression=lzma2
 SolidCompression=yes

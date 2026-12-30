@@ -5,7 +5,11 @@ The experimental AI direction is retired following real laptop feedback.
 No Magic Eraser, AI models, GPU packs, color tolerance settings or automatic
 edge smoothing will ship in the manual editor.
 
-## v0.2.0-beta.7: manual editing
+## Released in v0.1.0
+
+The following development milestones were consolidated into the first official Windows release.
+
+### Beta 7: manual editing
 - Separate click-based Cut out to keep and Cut out to remove, visible
   connecting lines, closing guide, Apply and Clear.
 - Preserve hard edges, original transparency, cursor library and undo.
@@ -17,11 +21,11 @@ edge smoothing will ship in the manual editor.
 - Recheck dependency advisories, installer provenance and physical cursor
   behavior before a public release.
 
-## v0.2.0-beta.8: persistent cursor session
+### Beta 8: persistent cursor session
 - Keep static and reactive cursors active after closing the editor; Restore Windows explicitly stops either mode.
 - Test closing, reopening, recovery shortcut, upgrade and uninstall on physical Windows hardware. No startup task or permanent registry writes.
 
-## v0.2.0-beta.9: reactive workspace
+### Beta 9: reactive workspace
 - Thumbnail frame grid, selection rectangle, multi-select, reorder, bulk
   timing, delete, Clear all and Undo; no interactive preview.
 - Raise held frame capacity to 128 and role capacity to 13. Benchmark 32,

@@ -1,3 +1,7 @@
+# Archived v0.1.0-beta.1 release notes
+
+For the supported version, see [v0.1.0 release notes](RELEASE-NOTES.md). The following original notes are retained for historical reference.
+
 ## Point Drop for Windows 11 x64
 
 Download **PointDrop-Windows-11-x64-0.1.0-beta.1-Setup.exe** under Assets. This single installer contains the runtime, image tools, native cursor engine and offline help. Run it as your normal Windows user. Launch Point Drop from Start.
